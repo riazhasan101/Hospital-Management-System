@@ -33,6 +33,7 @@ import { PortalFind, PortalReport } from './pages/Portal.jsx';
 import HomeVisits, { HomeBook } from './pages/HomeCollection.jsx';
 import Analytics from './pages/Analytics.jsx';
 import Workflow from './pages/Workflow.jsx';
+import RxLists from './pages/RxLists.jsx';
 import ModulePreview from './pages/ModulePreview.jsx';
 
 export default function App() {
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="account" element={<Account />} />
           <Route path="patients" element={<Patients />} />
           <Route path="followups" element={<Followups />} />
+          <Route path="rxlists" element={<RxLists />} />
           <Route path="mis" element={<Mis />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="workflow" element={<Workflow />} />

@@ -21,6 +21,7 @@ export const NAV_GROUPS = [
   ] },
   { label: ['Hospital', 'হাসপাতাল'], items: [
     { key: 'doctor', label: ['Doctor', 'ডাক্তার'], path: '/app/doctor', roles: ['admin', 'doc'] },
+    { key: 'rxlists', label: ['Prescription lists', 'প্রেসক্রিপশনের তালিকা'], path: '/app/rxlists', roles: ['admin', 'doc'] },
     { key: 'pharmacy', label: ['Pharmacy', 'ফার্মেসি'], path: '/app/pharmacy', roles: ['admin', 'ph'] },
     { key: 'beds', label: ['Admission & beds', 'ভর্তি ও বেড'], path: '/app/beds', roles: ['admin', 'mgr', 'doc'] },
     { key: 'billing', label: ['Billing', 'বিলিং'], path: '/app/billing', roles: ['admin', 'mgr'] },

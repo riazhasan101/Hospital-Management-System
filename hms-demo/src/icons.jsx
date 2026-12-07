@@ -27,6 +27,8 @@ const P = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   logout: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  rxlists: 'M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4',
+  print: 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z',
   mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3',
   home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',
   video: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',

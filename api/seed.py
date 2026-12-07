@@ -34,6 +34,69 @@ TESTS = [
 ]
 
 
+# Starter pick lists for writing without voice. The doctor adds, renames or switches off items under Settings → Prescription lists.
+CATALOG = {
+    'symptom': [
+        ('Fever', 'জ্বর'), ('Cough', 'কাশি'), ('Dry cough', 'শুকনো কাশি'), ('Cold / runny nose', 'সর্দি'), ('Sore throat', 'গলা ব্যথা'),
+        ('Headache', 'মাথা ব্যথা'), ('Dizziness', 'মাথা ঘোরা'), ('Chest pain', 'বুকে ব্যথা'), ('Palpitation', 'বুক ধড়ফড়'),
+        ('Shortness of breath', 'শ্বাসকষ্ট'), ('Abdominal pain', 'পেটে ব্যথা'), ('Heartburn / acidity', 'বুক জ্বালা'),
+        ('Nausea', 'বমি বমি ভাব'), ('Vomiting', 'বমি'), ('Loose motion', 'পাতলা পায়খানা'), ('Constipation', 'কোষ্ঠকাঠিন্য'),
+        ('Loss of appetite', 'ক্ষুধামন্দা'), ('Weakness', 'দুর্বলতা'), ('Body ache', 'শরীর ব্যথা'), ('Joint pain', 'গিঁটে ব্যথা'),
+        ('Back pain', 'কোমর ব্যথা'), ('Neck pain', 'ঘাড় ব্যথা'), ('Burning urination', 'প্রস্রাবে জ্বালা'), ('Frequent urination', 'ঘন ঘন প্রস্রাব'),
+        ('Itching', 'চুলকানি'), ('Skin rash', 'চামড়ায় র‍্যাশ'), ('Leg swelling', 'পা ফোলা'), ('Sleeplessness', 'ঘুম কম'),
+        ('Weight loss', 'ওজন কমে যাওয়া'), ('Excess thirst', 'বেশি পিপাসা'), ('Numbness', 'ঝিঁঝিঁ ধরা'), ('Ear pain', 'কানে ব্যথা'),
+        ('Toothache', 'দাঁতে ব্যথা'), ('Eye redness', 'চোখ লাল'), ('Irregular menstruation', 'অনিয়মিত মাসিক'), ('Anxiety', 'দুশ্চিন্তা'),
+    ],
+    'test': [(t, '') for t in (
+        'CBC', 'ESR', 'RBS', 'FBS', '2HABF', 'HbA1c', 'Lipid profile', 'S. Creatinine', 'S. Urea', 'S. Electrolytes', 'SGPT', 'SGOT',
+        'S. Bilirubin', 'S. Uric acid', 'TSH', 'FT4', 'Urine R/M/E', 'Urine C/S', 'Stool R/M/E', 'CRP', 'Widal test', 'Dengue NS1',
+        'Malaria ICT', 'HBsAg', 'Anti-HCV', 'S. Calcium', 'Vitamin D', 'S. Ferritin', 'Troponin I', 'ECG', 'Echocardiogram', 'ETT',
+        'Chest X-ray P/A view', 'USG of whole abdomen', 'X-ray L/S spine', 'CT scan of brain', 'MRI of L/S spine', 'Pregnancy test')],
+    'diagnosis': [(d, '') for d in (
+        'Viral fever', 'Common cold', 'Acute pharyngitis', 'Acute bronchitis', 'Pneumonia', 'Bronchial asthma', 'COPD', 'Hypertension',
+        'Type 2 diabetes mellitus', 'Dyslipidaemia', 'Ischaemic heart disease', 'Unstable angina', 'Heart failure', 'Gastritis', 'GERD',
+        'Peptic ulcer disease', 'Irritable bowel syndrome', 'Acute gastroenteritis', 'Enteric fever', 'Dengue fever', 'UTI',
+        'Hypothyroidism', 'Iron deficiency anaemia', 'Osteoarthritis', 'Low back pain', 'Migraine', 'Tension headache', 'Allergic rhinitis',
+        'Urticaria', 'Fungal skin infection', 'Anxiety disorder', 'Insomnia')],
+    'advice': [
+        ('Drink plenty of water', 'প্রচুর পানি পান করুন'), ('Take adequate rest', 'পর্যাপ্ত বিশ্রাম নিন'),
+        ('Take medicines regularly', 'ওষুধ নিয়মিত খাবেন'), ('Avoid oily, spicy and fast food', 'ঝাল, তেল ও ভাজা খাবার এড়িয়ে চলুন'),
+        ('Eat less salt', 'লবণ কম খাবেন'), ('Walk 30 minutes daily', 'প্রতিদিন ৩০ মিনিট হাঁটবেন'), ('Avoid sugar and sweets', 'চিনি ও মিষ্টি খাবেন না'),
+        ('Stop smoking', 'ধূমপান বন্ধ করুন'), ('Do not skip meals', 'খাবার বাদ দেবেন না'), ('Sleep 7–8 hours', '৭–৮ ঘণ্টা ঘুমাবেন'),
+        ('Check blood pressure regularly', 'নিয়মিত প্রেশার মাপবেন'), ('Check blood sugar regularly', 'নিয়মিত সুগার মাপবেন'),
+        ('Come with the test reports', 'রিপোর্টসহ দেখা করবেন'), ('Come at once if it gets worse', 'অবস্থা খারাপ হলে সাথে সাথে আসবেন'),
+    ],
+}
+
+
+def catalog(c, T):
+    """Fills the pick lists once, for a new database and for one made before the lists existed."""
+    for kind, items in CATALOG.items():
+        for name, name_bn in items:
+            c.execute('INSERT OR IGNORE INTO catalog (tenant_id,kind,name,name_bn) VALUES (?,?,?,?)', (T, kind, name, name_bn))
+
+
+STARTER_TEMPLATES = [
+    ('Fever', {'rx': [{'name': 'Tab. Paracetamol 500mg', 'dose': '1+1+1', 'when': 'after', 'days': 3, 'note': 'জ্বর থাকলে'}], 'diagnosis': 'Viral fever',
+               'advice': 'প্রচুর পানি পান করুন\nপর্যাপ্ত বিশ্রাম নিন\n৩ দিনে জ্বর না কমলে আবার দেখা করুন'}),
+    ('Gastritis', {'rx': [{'name': 'Cap. Omeprazole 20mg', 'dose': '1+0+1', 'when': 'before', 'days': 14, 'note': ''},
+                          {'name': 'Tab. Antacid', 'dose': '1+1+1', 'when': 'after', 'days': 7, 'note': 'চিবিয়ে খাবেন'}],
+                   'diagnosis': 'Gastritis', 'advice': 'ঝাল, তেল ও ভাজা খাবার এড়িয়ে চলুন\nখাবার বাদ দেবেন না'}),
+    ('Cold & allergy', {'rx': [{'name': 'Tab. Fexofenadine 120mg', 'dose': '0+0+1', 'when': 'after', 'days': 5, 'note': ''},
+                               {'name': 'Tab. Montelukast 10mg', 'dose': '0+0+1', 'when': 'after', 'days': 7, 'note': ''}],
+                        'diagnosis': 'Allergic rhinitis', 'advice': 'ধুলা ও ঠান্ডা এড়িয়ে চলুন'}),
+    ('Diarrhoea', {'rx': [{'name': 'ORS (saline)', 'dose': 'SOS', 'when': '', 'days': 3, 'note': 'প্রতিবার পাতলা পায়খানার পর এক গ্লাস'}],
+                   'diagnosis': 'Acute gastroenteritis', 'advice': 'প্রচুর পানি পান করুন\nঅবস্থা খারাপ হলে সাথে সাথে আসবেন'}),
+]
+
+
+def templates(c, T):
+    """Shared starting points; each doctor edits every line before approving."""
+    import json
+    for name, data in STARTER_TEMPLATES:
+        c.execute('INSERT INTO rx_template (tenant_id,doctor_id,name,data) VALUES (?,NULL,?,?)', (T, name, json.dumps(data, ensure_ascii=False)))
+
+
 def run(c, T, day, now, demo, admin_password=None, admin_pin=None):
     """Returns lines to print once in the server log (generated credentials)."""
     ex = c.execute

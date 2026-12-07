@@ -123,6 +123,7 @@ MIGRATE = (
     ('doctor', 'photo', 'BLOB'), ('doctor', 'photo_at', 'INTEGER'),
     ('test_param', 'crit_lo', 'REAL'), ('test_param', 'crit_hi', 'REAL'), ('serial', 'video', 'INTEGER NOT NULL DEFAULT 0'), ('serial', 'room', 'TEXT'),
     ('analyser', 'auto', 'INTEGER NOT NULL DEFAULT 0'),
+    ('consult', 'history', "TEXT NOT NULL DEFAULT ''"), ('consult', 'vitals', "TEXT NOT NULL DEFAULT '{}'"), ('consult', 'lang', "TEXT NOT NULL DEFAULT 'bn'"),
 )
 
 # critical limits filled in once for the usual tests (by parameter key); the admin changes them in Settings → Tests
@@ -180,6 +181,10 @@ def init_db(reset=False):
                 c.execute("UPDATE doctor SET degrees=?, desig=?, reg=?, chamber=?, phone=? WHERE name=? AND degrees=''", (*pr, nm))
         for r in c.execute('SELECT tenant_id, id FROM dx_order WHERE token IS NULL').fetchall():
             c.execute('UPDATE dx_order SET token=? WHERE tenant_id=? AND id=?', (secrets.token_urlsafe(18), r['tenant_id'], r['id']))
+        if not c.execute('SELECT 1 FROM catalog WHERE tenant_id=? LIMIT 1', (T,)).fetchone():   # pick lists for writing a prescription without voice
+            seed.catalog(c, T)
+        if not c.execute('SELECT 1 FROM rx_template WHERE tenant_id=? LIMIT 1', (T,)).fetchone():
+            seed.templates(c, T)
         cat = catalogue(c)
         for r in c.execute('SELECT bc, code FROM dx_item WHERE spec IS NULL').fetchall():
             c.execute('UPDATE dx_item SET spec=? WHERE bc=?', (spec_json(cat[r['code']]), r['bc']))
@@ -821,7 +826,7 @@ def patient_record(pid):
 
 # ---------- consultation and prescription ----------
 DOSES = ('1+0+1', '1+1+1', '1+0+0', '0+0+1', '0+1+0', '1+1+0', '0+1+1', '1+1+1+1', '½+0+½', 'SOS')
-WHEN = ('after', 'before', '')
+WHEN = ('after', 'before', 'with', 'empty', '')
 
 
 def clean_rx(rx):
@@ -837,7 +842,7 @@ def clean_rx(rx):
             days = max(0, min(int(m.get('days') or 0), 365))
         except (TypeError, ValueError):
             days = 0
-        out.append({'name': name, 'dose': text(m.get('dose'), 20), 'when': m.get('when') if m.get('when') in WHEN else '', 'days': days, 'note': text(m.get('note'), 120)})
+        out.append({'name': name, 'dose': text(m.get('dose'), 20), 'when': m.get('when') if m.get('when') in WHEN else '', 'days': days, 'cont': bool(m.get('cont')), 'note': text(m.get('note'), 120)})
     return out
 
 
@@ -868,22 +873,28 @@ def my_consult(d, create):
     return c
 
 
-def consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest=''):
+VITAL_KEYS = ('bp', 'pulse', 'temp', 'weight', 'height', 'spo2', 'rbs')
+CONSULT_COLS = 'complaint=?, exam=?, diagnosis=?, advice=?, rx=?, followup_day=?, invest=?, history=?, vitals=?, lang=?'
+
+
+def consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest='', history='', vitals=None, lang='bn'):
     try:
         fu = max(0, min(int(followupDays or 0), 365))
     except (TypeError, ValueError):
         fu = 0
-    return text(complaint, 2000), text(exam, 2000), text(diagnosis, 500), text(advice, 2000), json.dumps(clean_rx(rx), ensure_ascii=False), day_plus(fu) if fu else None, text(invest, 500)
+    vit = {k: text(str(v), 12) for k, v in (vitals or {}).items() if k in VITAL_KEYS and str(v or '').strip()} if isinstance(vitals, dict) else {}
+    return (text(complaint, 2000), text(exam, 2000), text(diagnosis, 500), text(advice, 2000), json.dumps(clean_rx(rx), ensure_ascii=False), day_plus(fu) if fu else None,
+            text(invest, 1000), text(history, 2000), json.dumps(vit, ensure_ascii=False), 'en' if lang == 'en' else 'bn')
 
 
 @action('consultSave', 'admin', 'doc')
-def a_consult_save(doc, complaint='', exam='', diagnosis='', advice='', rx=None, followupDays=0, invest=''):
+def a_consult_save(doc, complaint='', exam='', diagnosis='', advice='', rx=None, followupDays=0, invest='', history='', vitals=None, lang='bn'):
     """Autosave of the draft for the patient now in the chamber."""
     d = doctor(doc)
     c = my_consult(d, create=True)
     if c['status'] == 'final':
         raise Refuse('This consultation is finalized — use Amend', 'এই কনসালটেশন ফাইনাল — বদলাতে Amend ব্যবহার করুন')
-    run('UPDATE consult SET complaint=?, exam=?, diagnosis=?, advice=?, rx=?, followup_day=?, invest=? WHERE id=?', *consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest), c['id'])
+    run(f'UPDATE consult SET {CONSULT_COLS} WHERE id=?', *consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest, history, vitals, lang), c['id'])
     return c['id']
 
 
@@ -908,6 +919,7 @@ def a_consult_finalize(doc, allergyOverride=''):
         pairs = '; '.join(f"{w['a']} + {w['b']} ({w['sev']})" for w in warn)
         audit(f"Interaction warning seen for {p['code']}: {pairs}", f"{p['code']}-এর প্রেসক্রিপশনে ওষুধের পারস্পরিক ঝুঁকির সতর্কতা দেখানো হয়েছে: {pairs}")
     run("UPDATE consult SET status='final', finalized_at=?, finalized_by=?, allergy_override=? WHERE id=?", now(), g.user['name'], why if hits else '', c['id'])
+    learn_catalog(c)
     t = f"{d['name']} ({', '.join(m['name'] for m in rx) or 'advice only'})"
     run('INSERT INTO record (tenant_id,patient_id,at,t_en,t_bn) VALUES (?,?,?,?,?)', T, p['id'], now(), f'Prescription – {t}', f'প্রেসক্রিপশন – {t}')
     note(f"Digital prescription sent to {p['name']}'s phone", f"ডিজিটাল প্রেসক্রিপশন {p['name']}-এর ফোনে গেছে", 'p', p['id'])
@@ -916,7 +928,7 @@ def a_consult_finalize(doc, allergyOverride=''):
 
 
 @action('consultAmend', 'doc')
-def a_consult_amend(id, reason, complaint='', exam='', diagnosis='', advice='', rx=None, followupDays=0, allergyOverride='', invest=''):
+def a_consult_amend(id, reason, complaint='', exam='', diagnosis='', advice='', rx=None, followupDays=0, allergyOverride='', invest='', history='', vitals=None, lang='bn'):
     c = one('SELECT * FROM consult WHERE tenant_id=? AND id=?', T, id)
     if not c or c['status'] != 'final':
         raise Refuse('Only a finalized consultation can be amended', 'শুধু ফাইনাল কনসালটেশন amend করা যায়')
@@ -924,17 +936,76 @@ def a_consult_amend(id, reason, complaint='', exam='', diagnosis='', advice='', 
     reason = text(reason, 200)
     if len(reason) < 5:
         raise Refuse('Type the reason for the change', 'পরিবর্তনের কারণ লিখুন')
-    fields = consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest)
+    fields = consult_fields(complaint, exam, diagnosis, advice, rx, followupDays, invest, history, vitals, lang)
     p = patient_row(c['patient_id'])
     hits, why = allergy_hits(p['allergies'], json.loads(fields[4])), text(allergyOverride, 200)
     if hits and len(why) < 5:
         raise Refuse(f"ALLERGY: patient is allergic to {p['allergies']} — {', '.join(hits)}. Type a reason to continue.", f"অ্যালার্জি: রোগীর {p['allergies']}-এ অ্যালার্জি — {', '.join(hits)}। চালিয়ে যেতে কারণ লিখুন।", 409)
     if hits:
         audit(f"Allergy warning overridden for {p['code']} ({', '.join(hits)}). Reason: {why}", f"{p['code']}-এর অ্যালার্জি সতর্কতা উপেক্ষা ({', '.join(hits)})। কারণ: {why}")
-    snap = {k: c[k] for k in ('complaint', 'exam', 'diagnosis', 'advice', 'rx', 'followup_day', 'invest')}
+    snap = {k: c[k] for k in ('complaint', 'exam', 'diagnosis', 'advice', 'rx', 'followup_day', 'invest', 'history', 'vitals', 'lang')}
     run('INSERT INTO consult_version (consult_id,version,at,by_name,reason,snapshot) VALUES (?,?,?,?,?,?)', c['id'], c['version'], now(), g.user['name'], reason, json.dumps(snap, ensure_ascii=False))
-    run('UPDATE consult SET complaint=?, exam=?, diagnosis=?, advice=?, rx=?, followup_day=?, invest=?, version=version+1, allergy_override=?, dispensed_at=NULL WHERE id=?', *fields, why if hits else '', c['id'])
+    run(f'UPDATE consult SET {CONSULT_COLS}, version=version+1, allergy_override=?, dispensed_at=NULL WHERE id=?', *fields, why if hits else '', c['id'])
     audit(f"Consultation amended for {p['code']} (version {c['version'] + 1}) by {d['name']}. Reason: {reason}", f"{p['code']}-এর কনসালটেশন সংশোধন (ভার্সন {bn(c['version'] + 1)})। কারণ: {reason}")
+
+
+# ---------- pick lists (symptom, test, diagnosis, advice) and prescription templates ----------
+CAT_KINDS = ('symptom', 'test', 'diagnosis', 'advice')
+
+
+@action('catalogSave', 'admin', 'doc')
+def a_catalog_save(kind, name, nameBn='', active=True, id=None):
+    """Master data: items are renamed or switched off, never deleted."""
+    if kind not in CAT_KINDS:
+        raise Refuse('Unknown list', 'অজানা তালিকা')
+    name, name_bn = text(name, 80), text(nameBn, 80)
+    if not name:
+        raise Refuse('Enter the name', 'নাম দিন')
+    other = one('SELECT id FROM catalog WHERE tenant_id=? AND kind=? AND lower(name)=lower(?)', T, kind, name)
+    if other and other['id'] != id:
+        raise Refuse(f'{name} is already in the list', f'{name} তালিকায় আগেই আছে', 409)
+    if id:
+        if not one('SELECT 1 FROM catalog WHERE tenant_id=? AND id=? AND kind=?', T, id, kind):
+            raise Refuse('Not found', 'পাওয়া যায়নি', 404)
+        run('UPDATE catalog SET name=?, name_bn=?, active=? WHERE id=?', name, name_bn, 1 if active else 0, id)
+        return id
+    return run('INSERT INTO catalog (tenant_id,kind,name,name_bn) VALUES (?,?,?,?)', T, kind, name, name_bn).lastrowid
+
+
+def learn_catalog(c):
+    """Every use of a list item counts, so the doctor's usual ones come first. New tests and diagnoses join the lists."""
+    for kind, field in (('symptom', 'complaint'), ('test', 'invest'), ('diagnosis', 'diagnosis'), ('advice', 'advice')):
+        for line in (c[field] or '').splitlines():
+            line = line.strip(' \t-•.')
+            if not line:
+                continue
+            hit = one("SELECT id FROM catalog WHERE tenant_id=? AND kind=? AND (lower(name)=lower(?) OR (name_bn!='' AND name_bn=?) "
+                      "OR ? LIKE name || ' %' OR (name_bn!='' AND ? LIKE name_bn || ' %')) ORDER BY length(name) DESC LIMIT 1",
+                      T, kind, line, line, line, line)
+            if hit:
+                run('UPDATE catalog SET used=used+1 WHERE id=?', hit['id'])
+            elif kind in ('test', 'diagnosis') and len(line) <= 60:
+                run('INSERT OR IGNORE INTO catalog (tenant_id,kind,name,used) VALUES (?,?,?,1)', T, kind, line)
+
+
+@action('rxTemplateSave', 'admin', 'doc')
+def a_rx_template_save(name, data=None, active=True, id=None):
+    """A doctor's own template (shared ones, made by the admin, are for every doctor). Switched off, never deleted."""
+    name = text(name, 60)
+    if not name:
+        raise Refuse('Give the template a name', 'টেমপ্লেটের নাম দিন')
+    owner = g.user['doctor_id'] if g.user['role'] == 'doc' else None
+    js = None
+    if data is not None:
+        d = data if isinstance(data, dict) else {}
+        js = json.dumps({'rx': clean_rx(d.get('rx')), **{k: text(d.get(k), 1000) for k in ('complaint', 'exam', 'diagnosis', 'invest', 'advice')}}, ensure_ascii=False)
+    if id:
+        t = one('SELECT * FROM rx_template WHERE tenant_id=? AND id=?', T, id)
+        if not t or (owner and t['doctor_id'] != owner):
+            raise Refuse('Not found', 'পাওয়া যায়নি', 404)
+        run('UPDATE rx_template SET name=?, data=?, active=? WHERE id=?', name, js or t['data'], 1 if active else 0, id)
+        return id
+    return run('INSERT INTO rx_template (tenant_id,doctor_id,name,data) VALUES (?,?,?,?)', T, owner, name, js or '{"rx":[]}').lastrowid
 
 
 @action('consultDispense', 'admin', 'ph')
@@ -959,9 +1030,9 @@ def a_followup_book(id):
 
 def consult_view(c, full=True):
     out = {'id': c['id'], 'status': c['status'], 'version': c['version'], 'day': c['day'], 'at': c['at'], 'rx': json.loads(c['rx']), 'advice': c['advice'], 'invest': c['invest'],
-           'followupDay': c['followup_day'], 'finalizedAt': c['finalized_at'], 'finalizedBy': c['finalized_by'], 'dispensed': bool(c['dispensed_at'])}
+           'followupDay': c['followup_day'], 'finalizedAt': c['finalized_at'], 'finalizedBy': c['finalized_by'], 'dispensed': bool(c['dispensed_at']), 'lang': c['lang'] or 'bn'}
     if full:
-        out.update(complaint=c['complaint'], exam=c['exam'], diagnosis=c['diagnosis'])
+        out.update(complaint=c['complaint'], exam=c['exam'], diagnosis=c['diagnosis'], history=c['history'], vitals=json.loads(c['vitals'] or '{}'))
     return out
 
 
@@ -982,7 +1053,7 @@ def consult_print(cid):
     out.update(hospital=hospital(one('SELECT * FROM tenant WHERE id=?', T)), doctor={'name': d['name'], 'spec': [d['spec_en'], d['spec_bn']], 'room': d['room'], 'degrees': d['degrees'], 'desig': d['desig'], 'reg': d['reg'], 'chamber': d['chamber'], 'phone': d['phone']},
                patient={k: patient_brief(p)[k] for k in ('code', 'name', 'age', 'sex')})
     if role in ('admin', 'doc'):
-        out['history'] = [{'version': v['version'], 'at': v['at'], 'by': v['by_name'], 'reason': v['reason']} for v in q('SELECT * FROM consult_version WHERE consult_id=? ORDER BY version DESC', cid)]
+        out['versions'] = [{'version': v['version'], 'at': v['at'], 'by': v['by_name'], 'reason': v['reason']} for v in q('SELECT * FROM consult_version WHERE consult_id=? ORDER BY version DESC', cid)]
     return jsonify(out)
 
 
@@ -2514,7 +2585,14 @@ def build_state():
             past = q("SELECT * FROM consult WHERE patient_id=? AND status='final' AND serial_id!=? ORDER BY at DESC LIMIT 5", p['id'], cur['id'])
             s['consults'][str(d['id'])] = {
                 'patient': patient_brief(p), 'vitals': vitals_row(v) if v else None, 'consult': consult_view(c) if c else None,
-                'history': [{'id': h['id'], 'day': h['day'], 'diagnosis': h['diagnosis'], 'rx': [m['name'] for m in json.loads(h['rx'])]} for h in past]}
+                'history': [{'id': h['id'], 'day': h['day'], 'diagnosis': h['diagnosis'], 'rx': [m['name'] for m in json.loads(h['rx'])]} for h in past],
+                'previous': [{'id': h['id'], 'day': h['day'], 'at': h['finalized_at'] or h['at'], 'diagnosis': h['diagnosis'], 'rx': json.loads(h['rx']), 'advice': h['advice'], 'invest': h['invest']} for h in past]}
+        s['catalog'] = {k: [] for k in CAT_KINDS}
+        for r in q('SELECT * FROM catalog WHERE tenant_id=? ORDER BY active DESC, used DESC, id', T):
+            s['catalog'][r['kind']].append({'id': r['id'], 'name': r['name'], 'nameBn': r['name_bn'], 'used': r['used'], 'active': bool(r['active'])})
+        mine = u['doctor_id'] if role == 'doc' else None
+        s['rxTemplates'] = [{'id': t['id'], 'name': t['name'], 'data': json.loads(t['data']), 'active': bool(t['active']), 'doc': t['doctor_id']}
+                            for t in q('SELECT * FROM rx_template WHERE tenant_id=? AND (? IS NULL OR doctor_id IS NULL OR doctor_id=?) ORDER BY active DESC, name', T, mine, mine)]
     if see('admin', 'ph'):
         s['rxq'] = []
         for c in q("SELECT c.*, p.name pn, p.code pc, p.allergies pa, d.name dn FROM consult c JOIN patient p ON p.id=c.patient_id JOIN doctor d ON d.id=c.doctor_id WHERE c.tenant_id=? AND c.status='final' AND c.day>=? ORDER BY c.dispensed_at IS NOT NULL, c.finalized_at DESC LIMIT 40", T, day_plus(-2)):

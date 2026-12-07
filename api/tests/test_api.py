@@ -354,7 +354,7 @@ def test_consultation_prescription_and_allergy(fresh):
     assert act(doc, 'consultAmend', id=cid, reason='', diagnosis='x').status_code == 400
     assert act(doc, 'consultAmend', id=cid, reason='Added antacid duration', diagnosis='Viral fever', advice='Rest', rx=rx[:1], followupDays=7).status_code == 200
     d = doc.get(f'/api/consult/{cid}').get_json()
-    assert d['version'] == 2 and len(d['rx']) == 1 and d['history'][0]['reason'] == 'Added antacid duration' and not d['dispensed']
+    assert d['version'] == 2 and len(d['rx']) == 1 and d['versions'][0]['reason'] == 'Added antacid duration' and not d['dispensed']
     c = sqlite3.connect(os.environ['NIROG_DB'], isolation_level=None)
     try:
         assert 'Seclo' in c.execute('SELECT snapshot FROM consult_version').fetchone()[0]
@@ -949,3 +949,31 @@ def test_analyser_automatic_take_in(fresh):
     assert r.get_json()['applied'] == 1
     it = next(d for d in state(lab)['dx'] if d['id'] == x)['items'][0]
     assert it['val']['glu'] == '6.4' and it['entered'] and not it['verified']                 # a consultant still releases it
+
+
+def test_prescription_pick_lists_templates_and_paper_fields(fresh):
+    mgr, doc, ph, lab = client('manager'), client('doctor'), client('pharmacy'), client('lab')
+    to_rokeya(mgr)
+    s = state(doc)
+    assert any(x['name'] == 'Fever' for x in s['catalog']['symptom']) and s['rxTemplates']       # lists for writing without voice
+    assert 'catalog' not in state(lab) and 'rxTemplates' not in state(ph)
+    item = next(x for x in s['catalog']['symptom'] if x['name'] == 'Fever')
+    assert act(doc, 'catalogSave', kind='symptom', name='Fever', nameBn='জ্বর', active=False, id=item['id']).status_code == 200
+    assert act(doc, 'catalogSave', kind='symptom', name='fever').status_code == 409                    # no duplicates; switched off, never deleted
+    assert act(doc, 'catalogSave', kind='nope', name='x').status_code == 400
+    assert act(lab, 'catalogSave', kind='symptom', name='Thirst').status_code == 403
+    tid = act(doc, 'rxTemplateSave', name='My BP', data={'rx': [{'name': 'Atova 10mg', 'dose': '0+0+1', 'when': 'after', 'days': 30}], 'advice': 'Less salt'}).get_json()['result']
+    assert next(t for t in state(doc)['rxTemplates'] if t['id'] == tid)['data']['rx'][0]['name'] == 'Atova 10mg'
+    rx = [dict(name='Napa 500mg', dose='1+1+1', when='with', days=0, cont=True)]
+    assert act(doc, 'consultSave', doc=1, complaint='Fever 3 days\nCough', history='H/O asthma', vitals={'bp': '130/85', 'pulse': 88, 'junk': 'x'},
+               diagnosis='Viral fever', invest='CBC\nMy new test', lang='en', rx=rx).status_code == 200
+    c = state(doc)['consults']['1']['consult']
+    assert c['history'] == 'H/O asthma' and c['vitals'] == {'bp': '130/85', 'pulse': '88'} and c['lang'] == 'en'
+    assert c['rx'][0]['cont'] is True and c['rx'][0]['when'] == 'with'
+    cid = c['id']
+    assert act(doc, 'consultFinalize', doc=1).status_code == 200
+    cat = state(doc)['catalog']
+    assert any(x['name'] == 'My new test' for x in cat['test'])                                          # new tests join the list
+    assert next(x for x in cat['diagnosis'] if x['name'] == 'Viral fever')['used'] >= 1
+    paper = ph.get(f'/api/consult/{cid}').get_json()                                                     # the pharmacy sees medicines, not the clinical notes
+    assert paper['lang'] == 'en' and 'history' not in paper and 'vitals' not in paper
