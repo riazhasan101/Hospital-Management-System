@@ -88,3 +88,13 @@ CREATE TABLE IF NOT EXISTS task (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT N
 CREATE TABLE IF NOT EXISTS handover (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, by_name TEXT NOT NULL, checks TEXT NOT NULL, note TEXT NOT NULL DEFAULT '');
 CREATE TRIGGER IF NOT EXISTS handover_no_update BEFORE UPDATE ON handover BEGIN SELECT RAISE(ABORT, 'handover records are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS handover_no_delete BEFORE DELETE ON handover BEGIN SELECT RAISE(ABORT, 'handover records are append-only'); END;
+-- lookups that reports and analytics make over a year of rows
+CREATE INDEX IF NOT EXISTS dx_item_order ON dx_item (tenant_id, order_id);
+CREATE INDEX IF NOT EXISTS dx_order_at ON dx_order (tenant_id, at);
+CREATE INDEX IF NOT EXISTS dx_order_patient ON dx_order (tenant_id, patient_id, at);
+CREATE INDEX IF NOT EXISTS serial_day ON serial (tenant_id, day);
+CREATE INDEX IF NOT EXISTS payment_day ON payment (tenant_id, day);
+CREATE INDEX IF NOT EXISTS sale_day ON sale (tenant_id, day);
+CREATE INDEX IF NOT EXISTS expense_day ON expense (tenant_id, day);
+CREATE INDEX IF NOT EXISTS invoice_at ON invoice (tenant_id, at);
+CREATE INDEX IF NOT EXISTS patient_created ON patient (tenant_id, created_at);

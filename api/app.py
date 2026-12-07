@@ -27,6 +27,7 @@ import seed
 
 DB = os.environ.get('NIROG_DB', str(Path(__file__).parent / 'nirog.db'))
 DEMO = os.environ.get('NIROG_DEMO', '1') == '1'
+RICH_DEMO = DEMO and os.environ.get('NIROG_RICH_DEMO', '1') == '1'   # a year of made-up activity in the demo centre (off in tests)
 UTC_OFFSET_MIN = int(os.environ.get('NIROG_UTC_OFFSET_MIN', '360'))  # Bangladesh
 IDLE_MIN = int(os.environ.get('NIROG_SESSION_IDLE_MIN', '30'))       # AC-03
 COOKIE = 'nirog_s'
@@ -185,6 +186,16 @@ def init_db(reset=False):
             seed.catalog(c, T)
         if not c.execute('SELECT 1 FROM rx_template WHERE tenant_id=? LIMIT 1', (T,)).fetchone():
             seed.templates(c, T)
+        if RICH_DEMO and c.execute("SELECT 1 FROM tenant WHERE id=? AND name_en LIKE 'FitX%'", (T,)).fetchone() and not c.execute("SELECT 1 FROM meta WHERE tenant_id=? AND k='demo_rich'", (T,)).fetchone():
+            cat = catalogue(c)      # once: patients, reports, prescriptions and money for the past year, so every screen has something to show
+            c.execute('BEGIN')
+            try:
+                seed.rich(c, T, today(), now(), day_ms, lambda code: spec_json(cat[code]))
+                c.execute("INSERT INTO meta (tenant_id,k,v) VALUES (?,'demo_rich','1')", (T,))
+                c.execute('COMMIT')
+            except Exception:
+                c.execute('ROLLBACK')
+                raise
         cat = catalogue(c)
         for r in c.execute('SELECT bc, code FROM dx_item WHERE spec IS NULL').fetchall():
             c.execute('UPDATE dx_item SET spec=? WHERE bc=?', (spec_json(cat[r['code']]), r['bc']))
