@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ROLES, homeFor } from './data.js';
 import { A, useL, useStore, HOSPITAL } from './store.js';
-import './auth.css';
+import Icon from './icons.jsx';
+import './login.css';
 
+/** Staff sign-in: a diagnostic-lab photo on the left, the form on a deep green panel on the right. */
 export default function Login() {
   const { meta } = useStore();
   const [f, setF] = useState({ username: '', password: '' });
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const L = useL();
@@ -20,46 +23,59 @@ export default function Login() {
   }
 
   return (
-    <div className="auth">
-      <div className="auth-side">
-        <div className="auth-brand">{HOSPITAL.logo ? <img src={HOSPITAL.logo} alt={HOSPITAL.name[0]} style={{ height: 54, background: '#fff', borderRadius: 12, padding: '6px 12px' }} /> : <><span className="auth-brand-mark" />Nirog · নিরোগ</>}</div>
-        <div className="auth-quote">
-          <h2>{L('"The serial, the report and the bill finally read from the same record."', '“সিরিয়াল, রিপোর্ট আর বিল — সব এক রেকর্ড থেকে।”')}</h2>
-          {meta.demo && <span>{L('DEMO ENVIRONMENT — SAMPLE DATA', 'ডেমো — নমুনা ডেটা')}</span>}
+    <div className="lg-page">
+      <aside className="lg-photo">
+        <Link to="/" className="lg-brand">
+          {HOSPITAL.logo
+            ? <img className="lg-logo" src={HOSPITAL.logo} alt={L.p(HOSPITAL.name)} />
+            : <><span className="lg-mark"><Icon name="laboratory" /></span><span>Nirog<small>{L('Hospital & diagnostic centre', 'হাসপাতাল ও ডায়াগনস্টিক সেন্টার')}</small></span></>}
+        </Link>
+        <blockquote>
+          {L('“The serial, the report and the bill finally read from the same record.”', '“সিরিয়াল, রিপোর্ট আর বিল, সব এক রেকর্ড থেকে।”')}
+          <cite>{meta.demo ? L('Demo environment, sample data', 'ডেমো, নমুনা ডেটা') : L.p(HOSPITAL.name)}</cite>
+        </blockquote>
+      </aside>
+
+      <main className="lg-panel">
+        <div className="lg-top">
+          <Link to="/" className="lg-back">← {L('Back to home', 'হোমে ফিরুন')}</Link>
+          <button type="button" className="lg-lang" onClick={() => A.set({ lang: L.lang === 'bn' ? 'en' : 'bn' })}>{L('বাংলা', 'EN')}</button>
         </div>
-        <div className="auth-side-foot">{L.p(HOSPITAL.name)}</div>
-      </div>
-      <div className="auth-form-wrap">
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <h1>{L('Sign in', 'সাইন ইন')}</h1>
-          <p className="auth-form-sub">{meta.demo ? L('Demo: pick a role to fill in its sample account.', 'ডেমো: একটি রোল বেছে নিলে তার নমুনা অ্যাকাউন্ট বসে যাবে।') : L('Use the account your admin gave you.', 'অ্যাডমিনের দেওয়া অ্যাকাউন্ট ব্যবহার করুন।')}</p>
+
+        <form className="lg-form" onSubmit={handleSubmit}>
+          <h1>{L('Welcome back', 'আবার স্বাগতম')}</h1>
+          <p className="lg-sub">{meta.demo ? L('Demo: pick a role to fill in its sample account.', 'ডেমো: একটি রোল বেছে নিলে তার নমুনা অ্যাকাউন্ট বসে যাবে।') : L('Use the account your admin gave you.', 'অ্যাডমিনের দেওয়া অ্যাকাউন্ট ব্যবহার করুন।')}</p>
 
           {meta.demo && (
-            <div className="auth-role-row" style={{ flexWrap: 'wrap' }}>
+            <div className="lg-roles">
               {(meta.demoUsers || []).map((u) => (
-                <button type="button" key={u.username} style={{ flex: '1 1 30%' }} className={`auth-role${f.username === u.username ? ' active' : ''}`}
-                  onClick={() => setF({ username: u.username, password: 'demo1234' })}>
-                  {L.p(ROLES[u.role])}
+                <button type="button" key={u.username} className={f.username === u.username ? 'on' : ''} onClick={() => setF({ username: u.username, password: 'demo1234' })}>
+                  {L.p(ROLES[u.role])}<small>{u.username}</small>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="auth-field">
-            <label htmlFor="un">{L('Username', 'ইউজারনেম')}</label>
-            <input id="un" type="text" autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
-          </div>
-          <div className="auth-field">
-            <label htmlFor="pw">{L('Password', 'পাসওয়ার্ড')}</label>
-            <input id="pw" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          </div>
-          <button type="submit" className="auth-submit" disabled={busy || !f.username || !f.password}>{L('Sign in', 'সাইন ইন')}</button>
-          <div className="form-row" style={{ justifyContent: 'space-between', marginTop: 14 }}>
-            <Link to="/reports" className="auth-back" style={{ margin: 0 }}>{L('Patient? Download your report', 'রোগী? রিপোর্ট ডাউনলোড করুন')}</Link>
-            <button type="button" className="btn o" onClick={() => A.set({ lang: L.lang === 'bn' ? 'en' : 'bn' })}>{L('বাংলা', 'English')}</button>
+          <label className="lg-field">{L('Username', 'ইউজারনেম')}
+            <input type="text" autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
+          </label>
+          <label className="lg-field">{L('Password', 'পাসওয়ার্ড')}
+            <span className="lg-pw">
+              <input type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="••••••••" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+              <button type="button" onClick={() => setShow(!show)}>{show ? L('Hide', 'লুকান') : L('Show', 'দেখান')}</button>
+            </span>
+          </label>
+          <button type="submit" className="lg-submit" disabled={busy || !f.username || !f.password}>{busy ? L('Signing in…', 'সাইন ইন হচ্ছে…') : L('Sign in to dashboard', 'ড্যাশবোর্ডে প্রবেশ')} →</button>
+
+          <div className="lg-pat">
+            <span>{L('Patients (no password needed)', 'রোগী (পাসওয়ার্ড লাগবে না)')}</span>
+            <div>
+              <Link to="/reports">{L('Download your report', 'রিপোর্ট ডাউনলোড করুন')}</Link>
+            </div>
           </div>
         </form>
-      </div>
+        <p className="lg-foot">© {new Date().getFullYear()} <a href="https://rizotic.com" target="_blank" rel="noreferrer">Rizotic Technology</a></p>
+      </main>
     </div>
   );
 }

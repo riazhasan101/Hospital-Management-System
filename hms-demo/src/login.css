@@ -1,0 +1,57 @@
+/* Staff sign-in. Left: diagnostic-lab photo; right: deep green gradient panel (same colours in light and dark). */
+.lg-page{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;background:var(--side)}
+.lg-photo{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:40px;color:var(--side-text);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--side) 30%,transparent) 0%,transparent 35%,color-mix(in srgb,var(--side) 75%,transparent) 100%),
+    linear-gradient(90deg,transparent 60%,color-mix(in srgb,var(--side) 55%,transparent) 100%),url(/img/diag-login.jpg) 32% center/cover no-repeat}
+.lg-brand{display:flex;align-items:center;gap:12px;color:var(--side-text);text-decoration:none;font-family:var(--font-display);font-weight:800;font-size:22px;
+  align-self:flex-start;padding:10px 16px 10px 10px;border-radius:16px;background:color-mix(in srgb,var(--side) 55%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.lg-brand span{display:flex;flex-direction:column;line-height:1.1}
+.lg-brand small{font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--side-soft)}
+.lg-mark{display:grid !important;place-items:center;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--brand));color:var(--side);font-size:20px;font-weight:800}
+.lg-photo blockquote{margin:0;max-width:440px;padding:18px 22px;border-radius:16px;font-size:16px;line-height:1.55;font-style:italic;
+  background:color-mix(in srgb,var(--side) 45%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 18%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lg-photo cite{display:block;margin-top:8px;font-style:normal;font-size:13px;color:var(--side-active);font-weight:600}
+
+.lg-panel{position:relative;display:flex;flex-direction:column;padding:32px clamp(24px,6vw,96px);color:var(--side-text);overflow:hidden;
+  background:radial-gradient(600px 400px at 100% 0%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 65%),
+    radial-gradient(500px 400px at 0% 100%,color-mix(in srgb,var(--brand) 40%,transparent),transparent 70%),linear-gradient(160deg,var(--side-2),var(--side))}
+.lg-top{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:420px;margin:auto auto 26px}
+.lg-back{color:var(--side-soft);font-size:14px;text-decoration:none}
+.lg-back:hover{color:var(--side-text)}
+.lg-lang{background:color-mix(in srgb,var(--side-text) 8%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 22%,transparent);color:var(--side-text);border-radius:10px;padding:6px 12px;font-weight:700;font-size:13px}
+.lg-form{width:100%;max-width:420px;margin:0 auto auto;display:flex;flex-direction:column;gap:16px}
+.lg-form h1{font-size:34px;font-weight:800;letter-spacing:-.02em;color:var(--side-text)}
+.lg-sub{margin:-8px 0 6px;color:var(--side-soft);font-size:15px}
+.lg-roles{display:flex;flex-wrap:wrap;gap:8px}
+.lg-roles button{flex:1 1 30%;padding:9px 6px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--side-text);
+  background:color-mix(in srgb,var(--side-text) 6%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 18%,transparent)}
+.lg-roles button small{display:block;font-size:11px;font-weight:500;opacity:.7}
+.lg-roles button.on{background:var(--accent);border-color:var(--accent);color:var(--side)}
+.lg-field{display:flex;flex-direction:column;gap:7px;font-size:13.5px;font-weight:600;color:var(--side-soft)}
+.lg-field input{width:100%;padding:13px 14px;font-size:15.5px;border-radius:12px;color:var(--side-text);outline:none;
+  background:color-mix(in srgb,var(--side-text) 7%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 20%,transparent);transition:border-color .15s,box-shadow .15s}
+.lg-field input::placeholder{color:color-mix(in srgb,var(--side-soft) 70%,transparent)}
+.lg-field input:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent)}
+.lg-pw{position:relative;display:block}
+.lg-pw input{padding-right:76px}
+.lg-pw button{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--side-active);font-size:13px;font-weight:700;padding:6px 8px}
+.lg-submit{margin-top:6px;padding:14px;border-radius:12px;border:none;font-size:16px;font-weight:800;background:linear-gradient(90deg,var(--accent),var(--side-active));color:var(--side);
+  box-shadow:0 12px 30px color-mix(in srgb,var(--accent) 30%,transparent);transition:transform .15s}
+.lg-submit:hover:not(:disabled){transform:translateY(-1px)}
+.lg-submit:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.lg-pat{margin-top:8px;padding-top:18px;border-top:1px solid color-mix(in srgb,var(--side-text) 14%,transparent);display:flex;flex-direction:column;gap:10px}
+.lg-pat>span{font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--side-soft)}
+.lg-pat div{display:flex;gap:8px;flex-wrap:wrap}
+.lg-pat a{padding:7px 14px;border-radius:999px;font-size:13.5px;font-weight:700;text-decoration:none;color:var(--side);background:var(--side-text)}
+.lg-foot{text-align:center;color:var(--side-soft);font-size:12.5px;margin:24px 0 0}
+
+@media (max-width:860px){
+  .lg-page{grid-template-columns:1fr}
+  .lg-photo{min-height:240px;padding:22px;background-position:0 0,0 0,30% 30%}
+  .lg-photo blockquote{display:none}
+  .lg-panel{padding:26px 22px}
+  .lg-top{margin-top:0}
+}
+.lg-foot a{color:var(--side-active);font-weight:700;text-decoration:none}.lg-foot a:hover{text-decoration:underline}
+.lg-mark svg{width:22px;height:22px}
+.lg-logo{height:48px;max-width:220px;object-fit:contain;background:#fff;border-radius:10px;padding:4px 10px}

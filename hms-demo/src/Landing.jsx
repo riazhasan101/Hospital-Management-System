@@ -1,124 +1,101 @@
+// The front page (/): a diagnostic-lab photo hero, what Nirog runs, and the way in for staff and patients.
 import { Link } from 'react-router-dom';
+import { A, useL } from './store.js';
+import Icon from './icons.jsx';
 import './landing.css';
 
-const FEATURE_GROUPS = [
-  {
-    group: 'Care Operations',
-    items: [
-      { title: 'Appointment & Queue Management', text: 'Live queue position by department, synced across walk-in, WhatsApp, app, and call-center bookings.' },
-      { title: 'Automated Patient Follow-up', text: 'Discharge and prescription check-ins that escalate to a human the moment a reply signals concern.' },
-      { title: 'Doctor & Patient Dashboard', text: 'One shared timeline of visits, orders, and notes for the care team and the patient.' },
-    ],
-  },
-  {
-    group: 'Clinical Records',
-    items: [
-      { title: 'Electronic Medical Record', text: 'A structured, versioned chart shared across every department that touches a patient.' },
-      { title: 'Pharmacy, Lab & Billing', text: 'Prescriptions, test orders, and charges tied together end to end, not three separate ledgers.' },
-      { title: 'Hospital Management System', text: 'Beds, staffing, and admissions run from the same operational core as the chart.' },
-    ],
-  },
-  {
-    group: 'AI & Patient Engagement',
-    items: [
-      { title: 'Diagnostic Centre', text: 'Test billing, barcoded samples, result entry with High/Low flags, verified reports printed on your own pad.' },
-      { title: 'WhatsApp AI Chatbot', text: 'Booking and reminders on the channel patients already have open.' },
-      { title: 'AI Call Center & Voice Assistant', text: 'Phone bookings and triage, transcribed straight into the patient record.' },
-    ],
-  },
-];
-
-function VitalsPanel() {
-  return (
-    <div className="lnd-vitals">
-      <div className="lnd-vitals-head">
-        <span>WARD 4 · BED 214</span>
-        <span className="lnd-vitals-live">● LIVE</span>
-      </div>
-      <svg viewBox="0 0 320 90" preserveAspectRatio="none">
-        <polyline
-          fill="none"
-          stroke="#2fbf94"
-          strokeWidth="1.6"
-          points="0,45 30,45 40,45 46,20 52,70 58,10 64,45 90,45 120,45 130,45 136,25 142,60 148,12 154,45 180,45 210,45 220,45 226,22 232,66 238,14 244,45 270,45 300,45 320,45"
-        />
-      </svg>
-      <div className="lnd-vitals-row">
-        <div className="lnd-vitals-stat"><b>78</b><span>bpm heart rate</span></div>
-        <div className="lnd-vitals-stat"><b>118/76</b><span>mmHg blood pressure</span></div>
-        <div className="lnd-vitals-stat"><b>97%</b><span>SpO₂</span></div>
-      </div>
-    </div>
-  );
-}
-
 export default function Landing() {
-  return (
-    <div className="landing">
-      <nav className="lnd-nav">
-        <div className="lnd-brand"><span className="lnd-brand-mark" />Nirog · নিরোগ</div>
-        <div className="lnd-nav-links">
-          <a href="#platform">Platform</a>
-          <a href="#ai">AI & Automation</a>
-          <a href="#operations">Operations</a>
-        </div>
-        <Link to="/reports" style={{ marginRight: 14, fontSize: 14 }}>Download your report</Link>
-        <Link to="/login" className="lnd-cta">Sign in</Link>
-      </nav>
+  const L = useL();
 
-      <header className="lnd-hero">
-        <div>
-          <div className="lnd-eyebrow">HOSPITAL & DIAGNOSTIC MANAGEMENT SYSTEM</div>
-          <h1>The serial, the report, and the <em>bill</em>, in one system.</h1>
-          <p className="lnd-hero-sub">
-            Nirog runs the live serial queue, test billing, sample collection, lab results and report printing,
-            pharmacy, beds and billing — from a single operational core, for a chamber, a diagnostic centre or a hospital.
-          </p>
-          <div className="lnd-hero-actions">
-            <Link to="/login" className="lnd-btn-primary">View the demo</Link>
-            <a href="#platform" className="lnd-btn-ghost">See what's inside</a>
-          </div>
+  const features = [
+    ['reception', L('Serial & live queue', 'সিরিয়াল ও লাইভ কিউ'), L('Walk-in, phone and WhatsApp bookings land in one queue per department, with only the serial on the waiting-room screen.', 'ওয়াক-ইন, ফোন আর হোয়াটসঅ্যাপের বুকিং বিভাগভিত্তিক এক কিউতে; ওয়েটিং রুমের স্ক্রিনে শুধু সিরিয়াল।')],
+    ['tests', L('Test billing', 'টেস্ট বিলিং'), L('Pick tests from the price list, apply discounts and take payment; the receipt and sample labels print together.', 'প্রাইস লিস্ট থেকে টেস্ট বাছুন, ডিসকাউন্ট দিন, টাকা নিন; রিসিট আর স্যাম্পল লেবেল একসাথে প্রিন্ট।')],
+    ['samples', L('Barcoded samples', 'বারকোড স্যাম্পল'), L('Every tube carries a barcode from collection to the analyser, so no sample is mixed up.', 'কালেকশন থেকে অ্যানালাইজার পর্যন্ত প্রতিটি টিউবে বারকোড, তাই স্যাম্পল গুলিয়ে যায় না।')],
+    ['laboratory', L('Results with flags', 'ফ্ল্যাগসহ রেজাল্ট'), L('Result entry with reference ranges and High/Low flags; a doctor verifies before anything is released.', 'রেফারেন্স রেঞ্জ আর High/Low ফ্ল্যাগসহ রেজাল্ট এন্ট্রি; ডাক্তার যাচাই করলে তবেই রিলিজ।')],
+    ['reports', L('Reports on your pad', 'নিজের প্যাডে রিপোর্ট'), L('Verified reports print on your own letterhead, and patients download them online with the invoice number and mobile.', 'যাচাই করা রিপোর্ট আপনার প্যাডে প্রিন্ট হয়, রোগী ইনভয়েস নম্বর আর মোবাইল দিয়ে অনলাইনে ডাউনলোড করেন।')],
+    ['billing', L('Pharmacy, beds & billing', 'ফার্মেসি, বেড ও বিলিং'), L('Pharmacy sales, admissions and the final bill share one ledger with consults and tests.', 'ফার্মেসি বিক্রি, ভর্তি আর ফাইনাল বিল, কনসাল্ট ও টেস্টের সাথে একই হিসাবে।')],
+  ];
+  const steps = [
+    [L('Register and bill', 'রেজিস্ট্রেশন ও বিল'), L('Reception enters the patient once and bills the tests in a minute.', 'রিসেপশন একবার রোগীর তথ্য তোলে, এক মিনিটে টেস্টের বিল।')],
+    [L('Collect and test', 'স্যাম্পল ও টেস্ট'), L('Barcoded samples go to the lab; results come in with flags.', 'বারকোড স্যাম্পল ল্যাবে যায়; রেজাল্ট আসে ফ্ল্যাগসহ।')],
+    [L('Verify and deliver', 'যাচাই ও ডেলিভারি'), L('The report is verified, printed and ready to download online.', 'রিপোর্ট যাচাই হয়, প্রিন্ট হয়, অনলাইনে ডাউনলোডের জন্য তৈরি থাকে।')],
+  ];
+
+  return (
+    <div className="ld">
+      <header className="ld-nav">
+        <Link to="/" className="ld-logo"><span className="ld-mark"><Icon name="laboratory" /></span>Nirog<small>{L('', 'নিরোগ')}</small></Link>
+        <nav>
+          <a href="#features">{L('Features', 'সুবিধা')}</a>
+          <a href="#how">{L('How it works', 'কীভাবে চলে')}</a>
+          <Link to="/reports">{L('Download report', 'রিপোর্ট ডাউনলোড')}</Link>
+        </nav>
+        <div className="ld-nav-end">
+          <button className="ld-lang" onClick={() => A.set({ lang: L.lang === 'bn' ? 'en' : 'bn' })}>{L('বাংলা', 'English')}</button>
+          <Link className="ld-btn ghost sm" to="/login">{L('Sign in', 'লগইন')}</Link>
+          <Link className="ld-btn sm ld-hide-sm" to="/reports">{L('My report', 'আমার রিপোর্ট')}</Link>
         </div>
-        <VitalsPanel />
       </header>
 
-      <section className="lnd-band">
-        <div className="lnd-band-stat"><b>12</b><span>connected modules, one patient record</span></div>
-        <div className="lnd-band-stat"><b>3</b><span>patient channels: app, WhatsApp, voice</span></div>
-        <div className="lnd-band-stat"><b>24/7</b><span>AI front line, human escalation always on</span></div>
-        <div className="lnd-band-stat"><b>1</b><span>ledger across consult, pharmacy, and lab</span></div>
-      </section>
-
-      <section className="lnd-section" id="platform">
-        <div className="lnd-section-head">
-          <h2>Twelve systems, one record</h2>
-          <p>
-            Most hospitals run their front desk, chart, pharmacy, and patient messaging as separate
-            products that don't agree with each other by evening. Nirog keeps them on one core,
-            so a booking made over WhatsApp shows up in the same queue as a walk-in.
-          </p>
-        </div>
-        <div className="lnd-grid">
-          {FEATURE_GROUPS.flatMap((g) =>
-            g.items.map((item) => (
-              <div className="lnd-card" key={item.title}>
-                <div className="lnd-card-group">{g.group.toUpperCase()}</div>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </div>
-            ))
-          )}
+      <section className="ld-hero">
+        <div className="ld-hero-in">
+          <div className="ld-copy">
+            <span className="ld-pill"><span className="ld-dot" />{L('Hospital & diagnostic centre management system', 'হাসপাতাল ও ডায়াগনস্টিক সেন্টার ম্যানেজমেন্ট সিস্টেম')}</span>
+            <h1>{L(<>The serial, the report and the bill,<br /><em>in one system.</em></>, <>সিরিয়াল, রিপোর্ট আর বিল,<br /><em>সব এক সিস্টেমে।</em></>)}</h1>
+            <p className="ld-lead">{L('Nirog runs the live queue, test billing, sample collection, lab results and report printing, pharmacy and beds from one core, for a diagnostic centre or a hospital.', 'লাইভ কিউ, টেস্ট বিলিং, স্যাম্পল কালেকশন, ল্যাব রেজাল্ট আর রিপোর্ট প্রিন্ট, ফার্মেসি ও বেড, সব চলে এক জায়গা থেকে; ডায়াগনস্টিক সেন্টার বা হাসপাতালের জন্য।')}</p>
+            <div className="ld-cta">
+              <Link className="ld-btn" to="/login">{L('Staff sign in', 'স্টাফ লগইন')} →</Link>
+              <Link className="ld-btn ghost" to="/reports">{L('Download your report', 'আপনার রিপোর্ট ডাউনলোড')}</Link>
+            </div>
+            <div className="ld-tiles">
+              <div><b>{L('12', '১২')}</b><span>{L('Connected modules', 'যুক্ত মডিউল')}</span></div>
+              <div><b>{L('Live', 'লাইভ')}</b><span>{L('Serial queue', 'সিরিয়াল কিউ')}</span></div>
+              <div><b>{L('Online', 'অনলাইন')}</b><span>{L('Report download', 'রিপোর্ট ডাউনলোড')}</span></div>
+              <div><b>{L('1', '১')}</b><span>{L('Ledger for all', 'সবকিছুর এক হিসাব')}</span></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="lnd-cta-section" id="operations">
-        <h2>Sign in to walk through the operational view.</h2>
-        <Link to="/login" className="lnd-btn-primary">View the demo</Link>
+      <section className="ld-sec" id="features">
+        <div className="ld-head">
+          <span className="ld-eyebrow">{L('Why Nirog', 'কেন নিরোগ')}</span>
+          <h2>{L('Everything a busy diagnostic centre needs', 'ব্যস্ত ডায়াগনস্টিক সেন্টারের যা যা দরকার')}</h2>
+        </div>
+        <div className="ld-features">
+          {features.map(([icon, t, s]) => (
+            <article key={icon} className="ld-feat"><span className="ld-ic"><Icon name={icon} /></span><h3>{t}</h3><p>{s}</p></article>
+          ))}
+        </div>
       </section>
 
-      <footer className="lnd-footer">
-        <span>Nirog (নিরোগ) — demo environment</span>
-        <span>Not connected to a live hospital system</span>
+      <section className="ld-sec" id="how">
+        <div className="ld-head">
+          <span className="ld-eyebrow">{L('How it works', 'কীভাবে চলে')}</span>
+          <h2>{L('From sample to report in three steps', 'তিন ধাপে স্যাম্পল থেকে রিপোর্ট')}</h2>
+        </div>
+        <ol className="ld-steps">
+          {steps.map(([t, s], i) => <li key={i}><span className="ld-num">{L.n(i + 1)}</span><h3>{t}</h3><p>{s}</p></li>)}
+        </ol>
+      </section>
+
+      <section className="ld-sec">
+        <div className="ld-band">
+          <div>
+            <h2>{L('Waiting for a test report?', 'টেস্ট রিপোর্টের অপেক্ষায়?')}</h2>
+            <p>{L('Enter the invoice number and mobile from your money receipt and download the verified report. No account needed.', 'মানি রিসিটের ইনভয়েস নম্বর আর মোবাইল দিয়ে যাচাই করা রিপোর্ট ডাউনলোড করুন। কোনো অ্যাকাউন্ট লাগবে না।')}</p>
+          </div>
+          <Link className="ld-btn light" to="/reports">{L('Download your report', 'রিপোর্ট ডাউনলোড')} →</Link>
+        </div>
+      </section>
+
+      <footer className="ld-foot">
+        <div className="ld-logo"><span className="ld-mark sm"><Icon name="laboratory" /></span>Nirog</div>
+        <nav>
+          <Link to="/reports">{L('Download report', 'রিপোর্ট ডাউনলোড')}</Link>
+          <Link to="/login">{L('Staff sign in', 'স্টাফ লগইন')}</Link>
+        </nav>
+        <small>© {new Date().getFullYear()} <a className="ld-rz" href="https://rizotic.com" target="_blank" rel="noreferrer">Rizotic Technology</a> · {L('Patient data stays private.', 'রোগীর তথ্য গোপন থাকে।')}</small>
       </footer>
     </div>
   );
