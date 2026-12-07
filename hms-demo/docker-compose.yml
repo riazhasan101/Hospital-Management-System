@@ -1,0 +1,3 @@
+# Moved: run `docker compose up --build` from the project root (../docker-compose.yml).
+# The web container now needs the api container beside it.
+services: {}

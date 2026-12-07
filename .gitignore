@@ -1,0 +1,16 @@
+node_modules
+dist
+*.local
+.env
+.env.*
+!.env.example
+*.log
+.vscode/*
+.idea
+.DS_Store
+*.db
+*.db-wal
+*.db-shm
+__pycache__
+.pytest_cache
+backups/

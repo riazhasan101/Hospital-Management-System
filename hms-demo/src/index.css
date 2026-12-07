@@ -1,0 +1,42 @@
+/* Nirog design tokens. Palette matches the FitX admin panel (admin.fitxhealthcare.com): deep green rail, lime accent. */
+:root{
+  --bg:#f3f6f2; --surface:#ffffff; --surface-2:#f8faf7; --line:#dbe3dc; --line-soft:#e9eee9;
+  --text:#0f2219; --text-soft:#5a6d62;
+  --brand:#0b6b3a; --brand-strong:#095830; --brand-tint:#e3f1e8; --on-brand:#ffffff;
+  --accent:#8cc63f; --accent-tint:#eef6dc; --lime:#8cc63f;
+  --ok:#1d7f46; --ok-tint:#e1f3e7; --warn:#9a5b00; --warn-tint:#fdf0d9; --bad:#b4301f; --bad-tint:#fbe4e0; --info:#1f5f9e; --info-tint:#e2edf8;
+  --side:#05301c; --side-2:#0a3f26; --side-text:#e9f4ec; --side-soft:#a9c7b4; --side-active:#d6f08a;
+  --shadow:0 1px 2px rgba(10,40,25,.06),0 6px 20px rgba(10,40,25,.06);
+  --r-card:12px; --r-ctl:8px;
+  --font-display:'Plus Jakarta Sans','Hind Siliguri',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-body:'Inter','Hind Siliguri',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+
+  /* names used by older rules (landing, login) */
+  --ink:var(--side); --panel:var(--side-2); --panel-2:var(--side-2); --paper:var(--bg); --paper-2:var(--surface-2); --card:var(--surface);
+  --text-inverse:var(--side-text); --text-inverse-soft:var(--side-soft); --signal:#8cc63f; --signal-dim:var(--brand);
+  --alert:var(--bad); --alert-dim:var(--bad-tint); --amber:var(--warn); --amber-dim:var(--warn-tint); --led:var(--accent);
+  --font-mono:var(--font-body); --radius:var(--r-ctl);
+}
+:root[data-theme='dark']{
+  --bg:#0b1310; --surface:#121c17; --surface-2:#16221c; --line:#25352c; --line-soft:#1c2a22;
+  --text:#e6efe8; --text-soft:#93a89b;
+  --brand:#46b97a; --brand-strong:#6fd09b; --brand-tint:#173826; --on-brand:#04150d;
+  --accent:#a6d95a; --accent-tint:#26381a; --lime:#a6d95a;
+  --ok:#5fd08f; --ok-tint:#163423; --warn:#f0b75a; --warn-tint:#3a2a10; --bad:#ff8a78; --bad-tint:#3d1913; --info:#7fb6ee; --info-tint:#132a40;
+  --side:#04150d; --side-2:#0b2618; --side-text:#e3efe6; --side-soft:#8fae9b; --side-active:#c9ec7a;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body,#root{height:100%}
+body{margin:0;font-family:var(--font-body);font-size:15px;line-height:1.45;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:var(--font-display);font-weight:600;margin:0;letter-spacing:-0.005em}
+p{margin:0}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;color:inherit}
+input,select,textarea{font-family:inherit;color:inherit}
+::selection{background:var(--lime);color:#06472a}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>নিরোগ – ফুল হাসপাতাল সিস্টেম ডেমো</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f6f4;--card:#fff;--ink:#12201b;--mut:#5d6f68;--line:#dbe4e0;--acc:#e8541f;--ok:#12805c;--warn:#f0b541;--bad:#c93a3a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1512;--card:#16211d;--ink:#e9f1ed;--mut:#8ea69d;--line:#26362f}}
+:root[data-theme="dark"]{--bg:#0d1512;--card:#16211d;--ink:#e9f1ed;--mut:#8ea69d;--line:#26362f}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans Bengali',system-ui,sans-serif;line-height:1.5}
+header{max-width:900px;margin:auto;padding:12px 16px 4px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:22px;margin:0}h1 small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;max-width:900px;margin:auto}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 13px;border-radius:99px;font:inherit;font-size:14px;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+main{max-width:900px;margin:auto;padding:8px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:16px}
+.disp{background:#1a0d08;color:#fff;border-radius:22px;padding:16px;margin-bottom:12px;border:1px solid #3a1b0e}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.seg{font-family:Orbitron,monospace;color:#ff5a24;text-shadow:0 0 18px #ff5a2477;line-height:1}.big{font-size:78px}.sm{font-size:42px}
+.lbl{color:#c9b3a8;font-size:13px}
+.bar{height:8px;background:#3a2a22;border-radius:9px;margin:12px 0 6px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#b8400f,#ff5a24);transition:width .5s}
+.pill{border-radius:14px;padding:11px;text-align:center;font-weight:700;background:#ff5a24;color:#1a0d08}.pill.late{background:var(--warn)}.pill.go{background:#3ddc97}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}.grid .card{margin:0}
+.k{font-size:13px;color:var(--mut)}.v{font-size:23px;font-weight:700}
+.btn{border:0;background:var(--acc);color:#fff;padding:9px 13px;border-radius:10px;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.btn.g{background:var(--ok)}.btn.w{background:#b07a00}.btn.o{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:8px 12px;font:inherit;font-size:13px;text-align:left;cursor:pointer}.chip.on{border-color:var(--acc);background:#e8541f18}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tag{padding:2px 9px;border-radius:99px;font-size:12px;background:var(--line)}.tag.ok{background:#12805c33;color:var(--ok)}.tag.w{background:#f0b54133;color:#b07a00}.tag.b{background:#c93a3a22;color:var(--bad)}
+.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.bed{border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;font-size:12px;cursor:pointer;background:var(--card);color:var(--ink);font-family:inherit}.bed.occ{background:#e8541f22;border-color:var(--acc)}
+input,select{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.two .card{margin:0}
+.log div{font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)}
+#toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:560px;margin:auto;background:#12201b;color:#fff;border-left:5px solid var(--acc);border-radius:12px;padding:12px 14px;display:none;z-index:9;box-shadow:0 8px 30px #0006}
+.note{font-size:13px;color:var(--mut)}
+.app{display:flex;min-height:100vh}.dr{width:250px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.brand{font-size:22px;font-weight:700}.brand small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.dr nav{display:flex;flex-direction:column;gap:4px}.dr nav button{text-align:left;border:0;background:transparent;color:var(--ink);padding:10px 12px;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}.dr nav button.on{background:var(--acc);color:#fff}
+.mn{flex:1;min-width:0}.bar2{display:none}.ov{display:none}
+@media(max-width:800px){.dr{position:fixed;left:0;top:0;bottom:0;z-index:20;transform:translateX(-100%);transition:.25s;padding-top:calc(14px + env(safe-area-inset-top,0px))}.dr.open{transform:none}.ov.open{display:block;position:fixed;inset:0;background:#0007;z-index:15}.bar2{display:flex;align-items:center;gap:10px;padding:10px 16px}}
+#mon{display:none;position:fixed;inset:0;background:#120805;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:2vh;z-index:50;padding:3vh 3vw;text-align:center}
+.mh{position:absolute;top:calc(2vh + env(safe-area-inset-top,0px));left:3vw;right:3vw;display:flex;justify-content:space-between;gap:10px;font-size:max(13px,2vw);color:#c9b3a8}.ml{color:#c9b3a8;font-size:max(16px,2.4vw)}
+.mbig{font-size:min(36vw,46vh)}.mnx{display:flex;gap:4vw;font-family:Orbitron,monospace;font-size:min(9vw,11vh);color:#ffb08f}.mst{font-size:max(18px,3vw);padding:1.5vh 4vw}
+.mx{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom,0px));right:8px;opacity:.15;display:flex;gap:6px}.mx:hover{opacity:1}.mx input{width:72px}
+</style></head><body>
+<div id="toast"></div>
+<div class="app"><aside id="dr" class="dr"><div class="brand">নিরোগ<small>শিমুলতলা জেনারেল হাসপাতাল</small></div><label class="k">লগইন রোল (ডেমো)</label>
+<select id="role" onchange="S.role=this.value;R()"><option value="admin">অ্যাডমিন</option><option value="mgr">রিসেপশন ম্যানেজার</option><option value="asst">ডাক্তারের সহকারী</option><option value="doc">ডাক্তার</option><option value="lab">ল্যাব</option><option value="ph">ফার্মেসি</option><option value="pat">রোগী (মোবাইল)</option></select>
+<nav id="tabs"></nav><button class="btn o" id="auto">▶ অটো সিমুলেশন</button></aside><div class="ov" onclick="dr(0)"></div><div class="mn"><div class="bar2"><button class="btn o" onclick="dr(1)">☰</button><b id="ttl"></b></div><main id="view"></main></div></div><div id="mon"></div>
+<script>
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]),$=id=>document.getElementById(id),fm=n=>bn(Number(n).toLocaleString('en-IN'));
+const NM=['Abdul Karim','Shirin Akter','Jamal Uddin','Nasima Khatun','Rafiq Ahmed','Farhana Yasmin','Mizanur Rahman','Sultana Razia'];
+const S={tab:'p',doc:0,me:{0:21},cur:'Rokeya Begum',ph:1840,served:29,
+D:[{n:'Dr. Kamrul Islam',s:'হার্ট স্পেশালিস্ট',r:'২০৬',c:14,l:24,late:0,px:0,pin:'',fee:800},{n:'Dr. Nusrat Jahan',s:'গাইনি',r:'১১২',c:6,l:12,late:0,px:0,pin:'',fee:700},{n:'Dr. Habib Rahman',s:'মেডিসিন',r:'১০৪',c:9,l:15,late:0,px:0,pin:'',fee:500}],
+inv:[{id:1001,p:'Abdul Karim',it:'ডাক্তার ফি',a:800,paid:1},{id:1002,p:'Shirin Akter',it:'ল্যাব: CBC',a:600,paid:1},{id:1003,p:'Jamal Uddin',it:'ভর্তি ফি (২ দিন)',a:9000,paid:0}],
+lab:[{t:'CBC',p:'Shirin Akter',s:0,f:600},{t:'ECG',p:'Rafiq Ahmed',s:1,f:400}],
+med:[{n:'Napa 500mg',q:120,p:2},{n:'Seclo 20mg',q:8,p:6},{n:'Ace 100mg',q:60,p:3},{n:'Saline 500ml',q:5,p:45},{n:'Atova 10mg',q:40,p:12}],
+ch:'অ্যাপ',big:0,prio:[],aud:[],role:'admin',mon:null,cart:[],rx:[],rec:[{d:'১২ সেপ্টেম্বর',t:'প্রেসক্রিপশন – Dr. Kamrul Islam (Napa, Seclo)'},{d:'৩ আগস্ট',t:'রিপোর্ট – লিপিড প্রোফাইল (নরমাল)'}],
+beds:Array.from({length:20},(_,i)=>i%3==0?NM[i%8]:null),log:[]};
+const T=[['p','📱 রোগী অ্যাপ'],['r','🧾 রিসেপশন'],['c','⌨️ সহকারী প্যানেল'],['d','🩺 ডাক্তার'],['l','🧪 ল্যাব'],['m','💊 ফার্মেসি'],['b','🛏 ভর্তি ও বেড'],['i','💳 বিলিং'],['t','🖥 চেম্বার মনিটর'],['a','📊 অ্যাডমিন']];
+function note(m){const d=new Date(),t=bn(String(d.getHours()%12||12)+':'+String(d.getMinutes()).padStart(2,'0'));S.log.unshift(t+' · '+m);if(S.mon!=null)return;const e=$('toast');e.textContent='📲 ['+S.ch+'] '+m;e.style.display='block';clearTimeout(e._h);e._h=setTimeout(()=>e.style.display='none',3800)}
+function eta(i){const d=S.D[i],my=S.me[i]||0,a=Math.max(my-d.c,0),m=a*8+d.late+d.px,t=new Date(Date.now()+m*6e4);let h=t.getHours();const p=h<12?'সকাল':h<15?'দুপুর':h<18?'বিকেল':h<20?'সন্ধ্যা':'রাত';h=h%12||12;return{a,m,t:`${p} ${bn(h)}:${bn(String(t.getMinutes()).padStart(2,'0'))}`}}
+const ROLES={admin:['a','t','r','c','d','l','m','b','i','p'],mgr:['r','b','i','p'],asst:['c'],doc:['d'],lab:['l'],ph:['m'],pat:['p']};
+function dr(o){$('dr').classList.toggle('open',!!o);document.querySelector('.ov').classList.toggle('open',!!o)}
+function renderMon(){const ov=$('xp')?$('xp').value:'',x=S.D[S.mon],nx=[1,2,3].map(k=>x.c+k).filter(n=>n<=x.l);document.querySelector('.app').style.display='none';const m=$('mon');m.style.display='flex';
+m.innerHTML=`<div class="mh"><span>শিমুলতলা জেনারেল হাসপাতাল</span><span>${x.n} · ${x.s} · রুম ${x.r}</span></div><div class="ml">এখন চলছে</div><div class="seg mbig">${String(x.c).padStart(2,'0')}</div><div class="ml">পরবর্তী সিরিয়াল</div><div class="mnx">${nx.map(n=>`<span>${String(n).padStart(2,'0')}</span>`).join('')||'—'}</div><div class="pill mst ${x.late?'late':x.pin?'go':''}">${x.late?`ডাক্তার ${bn(x.late)} মিনিট দেরিতে আসবেন`:x.pin?'🚨 জরুরি রোগী ভেতরে':'চেম্বার চলছে'}</div><div class="mx"><button onclick="A.next(${S.mon})">▶ ডেমো</button><input id="xp" type="password" placeholder="PIN" value="${ov}"><button onclick="A.exit()">✕</button></div>`}
+function aud(m){const d=new Date();S.aud.unshift(bn(String(d.getHours()%12||12)+':'+String(d.getMinutes()).padStart(2,'0'))+' · '+m)}
+const A={
+mon(i){S.mon=i;try{location.hash='monitor='+i;document.documentElement.requestFullscreen().catch(()=>{})}catch(x){}R()},
+exit(){if($('xp').value!='1234'){$('xp').style.outline='2px solid red';return}S.mon=null;location.hash='';try{document.exitFullscreen()}catch(x){}R()},
+ent(){const n=$('an').value.trim();if(!n)return note('রোগীর নাম দিন');A.book(0,n,0)},
+req(){const n=$('pn').value.trim();if(!n)return note('রোগীর নাম দিন');const x={id:Date.now(),doc:+$('pd').value,name:n,why:$('pw').value,st:'wait'};S.prio.unshift(x);aud(`অনুরোধ: ${n} (${x.why}) → ${S.D[x.doc].n} · ম্যানেজার · অ্যাডমিনের অনুমোদনের অপেক্ষায়`);note('অগ্রাধিকার অনুরোধ অ্যাডমিনের কাছে গেছে');R()},
+apr(id,ok){if($('pin').value!='1234')return note('ভুল PIN — অনুমোদন হয়নি (ডেমো PIN: 1234)');const x=S.prio.find(y=>y.id==id);x.st=ok?'ok':'no';aud(`${ok?'অনুমোদিত':'বাতিল'}: ${x.name} (${x.why}) · অ্যাডমিন`);note(ok?'অনুমোদিত — “পরের রোগী” চাপলে আগে ভেতরে যাবে':'অনুরোধ বাতিল');R()},
+voice(){const d=S.D[S.doc],e=eta(S.doc),m=S.me[S.doc]?`আপনার সিরিয়াল ${bn(S.me[S.doc])}। এখন চলছে ${bn(d.c)}। আপনার আগে ${bn(e.a)} জন। আনুমানিক সময় ${e.t}`:'আপনি এখনো সিরিয়াল নেননি';note('🔊 '+m);try{const u=new SpeechSynthesisUtterance(m);u.lang='bn-BD';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(x){}},
+zoom(){S.big=!S.big;document.body.style.zoom=S.big?1.25:1;R()},
+ch(v){S.ch=v;note('নোটিফিকেশন মাধ্যম বদলেছে: '+v)},
+next(i){const d=S.D[i],pi=S.prio.find(x=>x.doc==i&&x.st=='ok');if(pi){pi.st='done';d.pin=pi.name;d.px+=8;aud(`${pi.name} (${pi.why}) অগ্রাধিকারে ভেতরে গেছেন — ${d.n}`);note(`${d.n}: জরুরি রোগী ভেতরে — বাকি সবার আনুমানিক সময় ~৮ মিনিট বাড়ল`);return R()}d.pin='';if(d.c>=d.l)return note('কিউ ফাঁকা আছে');d.c++;S.served++;const my=S.me[i];if(my){const a=my-d.c;if(a==3)note('আপনার আগে আর ৩ জন — এখন রওনা দিন!');if(a==0)note('এখন আপনার পালা — চেম্বার '+d.r+'-এ যান')}R()},
+late(i,m){const d=S.D[i];d.late=m;note(m?`${d.n} ${bn(m)} মিনিট দেরিতে আসবেন — ${bn(d.l-d.c)} জন রোগীর ফোনে পাঠানো হয়েছে`:`${d.n} চেম্বারে এসেছেন`);R()},
+book(i,name,pay){const d=S.D[i];d.l++;if(name==S.cur)S.me[i]=d.l;S.inv.unshift({id:1000+S.inv.length+4,p:name,it:'ডাক্তার ফি – '+d.n,a:d.fee,paid:pay?1:0});note(`সিরিয়াল ${bn(d.l)} বুক হয়েছে (${name}) · ${d.n}`);R()},
+reg(){const n=$('rn').value.trim()||'নতুন রোগী';A.book(+$('rd').value,n,1)},
+rx(m){S.rx.push(m);R()},
+sendRx(){if(!S.rx.length)return note('আগে ওষুধ যোগ করুন');S.rec.unshift({d:'আজ',t:'প্রেসক্রিপশন – Dr. Kamrul Islam ('+S.rx.join(', ')+')'});note('ডিজিটাল প্রেসক্রিপশন '+S.cur+'-এর ফোনে গেছে');S.rx=[];R()},
+order(t){S.lab.unshift({t,p:S.cur,s:0,f:500});S.inv.unshift({id:1000+S.inv.length+4,p:S.cur,it:'ল্যাব: '+t,a:500,paid:0});note(t+' টেস্ট ল্যাবে পাঠানো হয়েছে');R()},
+up(i){S.lab[i].s=1;note(`${S.lab[i].t} রিপোর্ট রেডি — ${S.lab[i].p}-এর ফোনে পাঠানো হয়েছে`);S.rec.unshift({d:'আজ',t:'রিপোর্ট – '+S.lab[i].t});R()},
+add(i){S.cart.push(i);R()},
+sell(){let s=0;S.cart.forEach(i=>{if(S.med[i].q>0){S.med[i].q--;s+=S.med[i].p}});S.ph+=s;note(`ফার্মেসি বিক্রি ৳${bn(s)} সম্পন্ন`);S.med.filter(m=>m.q<10).forEach(m=>note(m.n+' স্টক কম ('+bn(m.q)+')'));S.cart=[];R()},
+bed(i){if(S.beds[i]){S.inv.unshift({id:1000+S.inv.length+4,p:S.beds[i],it:'ভর্তি ফি (ডিসচার্জ)',a:6000,paid:0});note(S.beds[i]+' ডিসচার্জ — ফাইনাল বিল তৈরি');S.beds[i]=null}else{S.beds[i]=$('bn').value.trim()||'নতুন রোগী';note(S.beds[i]+' বেড '+bn(i+1)+'-এ ভর্তি')}R()},
+pay(id){S.inv.find(x=>x.id==id).paid=1;note('বিল #'+bn(id)+' পরিশোধিত');R()}};
+function R(){
+if(S.mon!=null)return renderMon();
+document.querySelector('.app').style.display='flex';$('mon').style.display='none';const al=ROLES[S.role];if(!al.includes(S.tab))S.tab=al[0];$('role').value=S.role;
+$('tabs').innerHTML=T.filter(x=>al.includes(x[0])).map(([k,n])=>`<button class="${S.tab==k?'on':''}" onclick="S.tab='${k}';dr(0);R()">${n}</button>`).join('');$('ttl').textContent=T.find(x=>x[0]==S.tab)[1];
+const v=$('view'),t=S.tab,D=S.D,d=D[S.doc];
+const paid=S.inv.filter(x=>x.paid).reduce((a,x)=>a+x.a,0),due=S.inv.filter(x=>!x.paid).reduce((a,x)=>a+x.a,0),occ=S.beds.filter(x=>x).length;
+if(t=='p'){const my=S.me[S.doc],e=eta(S.doc);
+const chips=`<div class="chips">${D.map((x,i)=>`<button class="chip ${i==S.doc?'on':''}" onclick="S.doc=${i};R()"><b>${x.n}</b><br><span class="k">${x.s} · রুম ${x.r} · ৳${bn(x.fee)}</span></button>`).join('')}</div>`;
+let card;if(!my)card=`<div class="card"><h3>${d.n} – সিরিয়াল নেই</h3><div class="k">এখন চলছে ${bn(d.c)} · মোট ${bn(d.l)}</div><div class="btns"><button class="btn" onclick="A.book(${S.doc},S.cur,0)">অনলাইনে সিরিয়াল বুক করুন</button></div></div>`;
+else{const pct=Math.min(100,Math.round(d.c/my*100)),g=e.a<=3&&e.a>0,m=d.c>=my?'এখন আপনার পালা':d.late?`ডাক্তার ${bn(d.late)} মিনিট দেরিতে আসবেন · আপনার আগে ${bn(e.a)}`:d.pin?`🚨 জরুরি রোগী ভেতরে (অনুমোদিত) · আপনার আগে ${bn(e.a)}`:g?`এখন রওনা দিন · আপনার আগে ${bn(e.a)} জন`:`চেম্বার চলছে · আপনার আগে ${bn(e.a)}`;
+card=`<div class="disp"><div class="lbl">শিমুলতলা জেনারেল হাসপাতাল · ${d.n}</div><div class="row"><div><div class="lbl">আপনার সিরিয়াল</div><div class="seg big">${String(my).padStart(2,'0')}</div></div><div style="text-align:right"><div class="lbl">এখন চলছে</div><div class="seg sm">${String(d.c).padStart(2,'0')}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="lbl row"><span>আপনার অবস্থান</span><span>${bn(e.a)} জন আগে</span></div><br><div class="pill ${d.late?'late':g?'go':''}">${m}</div></div>
+<div class="grid"><div class="card"><div class="k">আপনার আগে</div><div class="v">${bn(e.a)} জন</div></div><div class="card"><div class="k">আনুমানিক সময়</div><div class="v">${e.t}</div><div class="k">আরও প্রায় ${bn(e.m)} মিনিট</div></div></div>`}
+v.innerHTML=chips+card+`<div class="two"><div class="card log"><h3>🔔 নোটিফিকেশন</h3>${S.log.slice(0,5).map(x=>`<div>${x}</div>`).join('')||'<div class="k">কাউন্টার ট্যাব থেকে কিছু করুন — এখানে আসবে</div>'}</div>
+<div class="card"><h3>📁 আমার রেকর্ড</h3>${S.rec.slice(0,5).map(x=>`<div class="log"><div><b>${x.d}</b> · ${x.t}</div></div>`).join('')}</div></div>
+<div class="btns"><button class="btn w" onclick="note('🚑 অ্যাম্বুলেন্স কল গেছে — আনুমানিক ১০ মিনিট')">🚑 অ্যাম্বুলেন্স কল</button><button class="btn o" onclick="A.voice()">🔊 ভয়েসে শুনুন</button><button class="btn o" onclick="A.zoom()">🔍 ${S.big?'সাধারণ':'বড়'} ফন্ট</button><select onchange="A.ch(this.value)">${['অ্যাপ','SMS','WhatsApp'].map(x=>`<option ${x==S.ch?'selected':''}>${x}</option>`).join('')}</select></div><p class="note">সিরিয়াল ও দেরির খবর কোন মাধ্যমে পাবেন সেটা বেছে নিন — স্মার্টফোন না থাকলে SMS।</p>`}
+if(t=='r')v.innerHTML=`<div class="card"><h3>নতুন রোগী রেজিস্ট্রেশন ও সিরিয়াল</h3><div class="btns"><input id="rn" placeholder="রোগীর নাম"><select id="rd">${D.map((x,i)=>`<option value="${i}">${x.n} (৳${x.fee})</option>`).join('')}</select><button class="btn g" onclick="A.reg()">সিরিয়াল + ফি নিন</button></div></div>
+<div class="card"><h3>🚨 অগ্রাধিকার / জরুরি সিরিয়াল</h3><div class="btns"><input id="pn" placeholder="রোগীর নাম"><select id="pd">${D.map((x,i)=>`<option value="${i}">${x.n}</option>`).join('')}</select><select id="pw"><option>জরুরি চিকিৎসা</option><option>ডাক্তারের পরিচিত</option></select><button class="btn w" onclick="A.req()">অনুরোধ পাঠান</button></div>${S.prio.slice(0,3).map(x=>`<div class="k">${x.name} · ${x.why} · <span class="tag ${x.st=='no'?'b':x.st=='wait'?'w':'ok'}">${({wait:'অ্যাডমিনের অনুমোদনের অপেক্ষায়',ok:'অনুমোদিত',done:'ভেতরে গেছেন',no:'বাতিল'})[x.st]}</span></div>`).join('')}<p class="note">ম্যানেজার নিজে সিরিয়াল ওলটপালট করতে পারে না। আসল সিরিয়াল নম্বর কখনো বদলায় না — অগ্রাধিকার আলাদা লেনে যায়, অ্যাডমিনের PIN লাগে, আর সবকিছু অডিট লগে থাকে।</p></div>
+<div class="card scroll"><h3>ডাক্তারভিত্তিক লাইভ কিউ</h3><table><tr><th>ডাক্তার</th><th>চলছে</th><th>মোট</th><th>অপেক্ষা</th><th></th></tr>${D.map((x,i)=>`<tr><td>${x.n}</td><td>${bn(x.c)}</td><td>${bn(x.l)}</td><td>${bn(x.l-x.c)}</td><td><div class="btns" style="margin:0"><button class="btn g" onclick="A.next(${i})">পরের রোগী</button>${x.late?`<button class="btn o" onclick="A.late(${i},0)">এসেছেন</button>`:`<button class="btn w" onclick="A.late(${i},30)">৩০ মিনিট দেরি</button>`}</div></td></tr>`).join('')}</table><p class="note">“দেরি” চাপলে ওই ডাক্তারের সব রোগীর ফোনে অ্যাপ নোটিফিকেশন ও SMS যায়।</p></div>`;
+if(t=='d'){const c=D[0];v.innerHTML=`<div class="two"><div class="card"><h3>${c.n}</h3><div class="k">বর্তমান রোগী: <b>${S.cur}</b> · সিরিয়াল ${bn(c.c)}</div><div class="btns"><button class="btn g" onclick="A.next(0)">পরের রোগী</button></div></div>
+<div class="card"><h3>প্রেসক্রিপশন</h3><div class="btns">${S.med.map((m,i)=>`<button class="btn o" onclick="A.rx('${m.n}')">+ ${m.n}</button>`).join('')}</div><p>${S.rx.join(' · ')||'<span class="k">ওষুধ বেছে নিন</span>'}</p><button class="btn" onclick="A.sendRx()">📄 রোগীর ফোনে পাঠান</button></div>
+<div class="card"><h3>টেস্ট অর্ডার</h3><div class="btns">${['CBC','ECG','Lipid Profile','Echo'].map(x=>`<button class="btn o" onclick="A.order('${x}')">🧪 ${x}</button>`).join('')}</div></div>
+<div class="card"><h3>ফলো-আপ</h3><button class="btn o" onclick="note('ফলো-আপ রিমাইন্ডার সেট: ১৪ দিন পর')">🔁 ১৪ দিন পর রিমাইন্ডার</button></div></div>`}
+if(t=='l')v.innerHTML=`<div class="card scroll"><h3>ল্যাব অর্ডার ও রিপোর্ট</h3><table><tr><th>টেস্ট</th><th>রোগী</th><th>ফি</th><th>অবস্থা</th><th></th></tr>${S.lab.map((l,i)=>`<tr><td>${l.t}</td><td>${l.p}</td><td>৳${bn(l.f)}</td><td><span class="tag ${l.s?'ok':'w'}">${l.s?'রেডি':'প্রক্রিয়াধীন'}</span></td><td>${l.s?'':`<button class="btn g" onclick="A.up(${i})">রিপোর্ট আপলোড</button>`}</td></tr>`).join('')}</table><p class="note">আপলোড করলেই রোগীর ফোনে রিপোর্ট চলে যায়, লাইনে দাঁড়াতে হয় না।</p></div>`;
+if(t=='m'){const ct=S.cart.reduce((a,i)=>a+S.med[i].p,0);v.innerHTML=`<div class="two"><div class="card scroll"><h3>স্টক</h3><table>${S.med.map((m,i)=>`<tr><td>${m.n}</td><td>${bn(m.q)} ${m.q<10?'<span class="tag b">কম স্টক</span>':''}</td><td>৳${bn(m.p)}</td><td><button class="btn o" onclick="A.add(${i})">+ কার্ট</button></td></tr>`).join('')}</table></div>
+<div class="card"><h3>বিক্রি (POS)</h3><p>${S.cart.map(i=>S.med[i].n).join(', ')||'<span class="k">কার্ট খালি</span>'}</p><div class="v">৳${bn(ct)}</div><button class="btn g" onclick="A.sell()">বিক্রি সম্পন্ন</button><p class="note">আজকের ফার্মেসি বিক্রি: ৳${fm(S.ph)}</p></div></div>`}
+if(t=='b')v.innerHTML=`<div class="card"><h3>বেড ম্যানেজমেন্ট</h3><div class="k">ভর্তি ${bn(occ)} · খালি ${bn(S.beds.length-occ)}। খালি বেডে ট্যাপ = ভর্তি, ভর্তি বেডে ট্যাপ = ডিসচার্জ ও বিল।</div><div class="btns"><input id="bn" placeholder="ভর্তির রোগীর নাম"></div><br><div class="beds">${S.beds.map((p,i)=>`<button class="bed ${p?'occ':''}" onclick="A.bed(${i})"><b>বেড ${bn(i+1)}</b><br>${p||'খালি'}</button>`).join('')}</div></div>`;
+if(t=='i')v.innerHTML=`<div class="grid"><div class="card"><div class="k">আদায়</div><div class="v">৳${fm(paid)}</div></div><div class="card"><div class="k">বাকি</div><div class="v">৳${fm(due)}</div></div></div><div class="card scroll"><h3>ইনভয়েস</h3><table><tr><th>#</th><th>রোগী</th><th>বিবরণ</th><th>টাকা</th><th></th></tr>${S.inv.slice(0,12).map(x=>`<tr><td>${bn(x.id)}</td><td>${x.p}</td><td>${x.it}</td><td>৳${fm(x.a)}</td><td>${x.paid?'<span class="tag ok">পরিশোধিত</span>':`<button class="btn g" onclick="A.pay(${x.id})">পেমেন্ট নিন</button>`}</td></tr>`).join('')}</table></div>`;
+if(t=='t')v.innerHTML=`<div class="card scroll"><h3>🖥 চেম্বার মনিটর ম্যানেজমেন্ট</h3><table><tr><th>ডিভাইস</th><th>চেম্বার</th><th>ডাক্তার</th><th>অবস্থা</th><th></th></tr>${D.map((x,i)=>`<tr><td>MON-0${i+1}</td><td>রুম ${x.r}</td><td>${x.n}</td><td><span class="tag ok">অনলাইন</span></td><td><button class="btn g" onclick="A.mon(${i})">▶ ফুলস্ক্রিন চালান</button></td></tr>`).join('')}</table></div>
+<div class="card"><h3>মনিটর কীভাবে কাজ করে</h3><div class="k">• প্রতিটি মনিটর একটি চেম্বারের সাথে পেয়ার করা (গোপন টোকেন), অন্য ডাক্তারের ডেটা দেখতে পারে না।<br>• ফুলস্ক্রিনে শুধু লাইভ সিরিয়াল: এখন চলছে, পরবর্তী ৩টি, আর দেরি/জরুরি স্ট্যাটাস। মেনু, লগইন, ক্লিক কিছুই নেই।<br>• বন্ধ করতে অ্যাডমিন PIN লাগে (ডেমো: 1234)। ডেমোতে আগে “অটো সিমুলেশন” চালিয়ে তারপর মনিটর খুলুন।<br>• সিরিয়াল আপডেট করে শুধু ডাক্তারের সহকারী, নিয়ন্ত্রণ অ্যাডমিনের হাতে।</div></div>`;
+if(t=='c'){const c=D[0];v.innerHTML=`<div class="card"><h3>${c.n} · সহকারী</h3><div class="k">এখন চলছে ${bn(c.c)} · মোট ${bn(c.l)} · অপেক্ষায় ${bn(c.l-c.c)}</div><div class="btns"><button class="btn g" style="font-size:18px;padding:14px 22px" onclick="A.next(0)">▶ পরের রোগী</button></div></div><div class="card"><h3>নতুন রোগী এন্ট্রি</h3><div class="btns"><input id="an" placeholder="রোগীর নাম"><input id="ap" placeholder="মোবাইল নম্বর"><button class="btn" onclick="A.ent()">সিরিয়াল এন্ট্রি</button></div><p class="note">সহকারী শুধু সিরিয়াল আপডেট ও রোগী এন্ট্রি করতে পারবে। সিরিয়াল বদলানো, আগে-পরে করা, মুছা, দেরি ঘোষণা, বিল ও মনিটর — এসব অ্যাডমিন/ম্যানেজমেন্টের হাতে।</p></div>`}
+if(t=='a'){const w=[42,55,48,61,58,66,S.served];const mx=Math.max(...w);
+v.innerHTML=`<div class="grid"><div class="card"><div class="k">আজকের আয়</div><div class="v">৳${fm(paid+S.ph)}</div></div><div class="card"><div class="k">দেখা রোগী</div><div class="v">${bn(S.served)}</div></div><div class="card"><div class="k">বেড অকুপেন্সি</div><div class="v">${bn(Math.round(occ/S.beds.length*100))}%</div></div><div class="card"><div class="k">কম স্টক ওষুধ</div><div class="v">${bn(S.med.filter(m=>m.q<10).length)}</div></div></div>
+<div class="two"><div class="card"><h3>সাপ্তাহিক রোগী</h3><svg viewBox="0 0 280 120" width="100%">${w.map((x,i)=>`<rect x="${10+i*38}" y="${105-x/mx*90}" width="26" height="${x/mx*90}" rx="4" fill="${i==6?'#e8541f':'#12805c'}"/><text x="${23+i*38}" y="118" font-size="9" text-anchor="middle" fill="currentColor">${['শনি','রবি','সোম','মঙ্গল','বুধ','বৃহঃ','আজ'][i]}</text>`).join('')}</svg></div>
+<div class="card log"><h3>🔔 সিস্টেম লগ</h3>${S.log.slice(0,6).map(x=>`<div>${x}</div>`).join('')||'<div class="k">এখনও কিছু হয়নি</div>'}</div></div>
+<div class="card"><h3>✅ অগ্রাধিকার অনুমোদন</h3><input id="pin" type="password" placeholder="অ্যাডমিন PIN (ডেমো: 1234)">${S.prio.filter(x=>x.st=='wait').map(x=>`<div class="btns"><span>${x.name} · ${x.why} · ${D[x.doc].n}</span><button class="btn g" onclick="A.apr(${x.id},1)">অনুমোদন</button><button class="btn o" onclick="A.apr(${x.id},0)">বাতিল</button></div>`).join('')||'<p class="k">কোনো অনুরোধ নেই</p>'}</div>
+<div class="card log"><h3>🔒 অডিট লগ (মুছা যায় না)</h3>${S.aud.slice(0,8).map(x=>`<div>${x}</div>`).join('')||'<div class="k">এখনও কোনো ব্যতিক্রম নেই</div>'}</div>
+<div class="card"><h3>ডিউটিতে আছেন</h3><div class="k">ডাক্তার ৩ · নার্স ৮ · কাউন্টার ২ · ল্যাব টেকনিশিয়ান ২ · ফার্মাসিস্ট ১</div></div>`}}
+let tm=null;$('auto').onclick=()=>{if(tm){clearInterval(tm);tm=null;$('auto').textContent='▶ অটো সিমুলেশন'}else{$('auto').textContent='⏸ থামান';tm=setInterval(()=>{S.D.forEach((x,i)=>{if(!x.late)A.next(i)})},3000)}};
+const hm=location.hash.match(/monitor=(\d)/);if(hm&&S.D[+hm[1]])S.mon=+hm[1];note('নিরোগ ডেমো চালু হয়েছে');R();
+</script></body></html>

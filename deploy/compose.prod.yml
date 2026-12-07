@@ -1,0 +1,58 @@
+# Nirog HMS on the public server (hms.rizotic.com). Used only by the GitHub Actions deploy job: it is sent to the
+# server over SSH on each deploy and read from stdin (`docker compose -f - up`), so the server keeps no project files,
+# only the Docker images and the data volumes. Values come from the environment the deploy job passes in.
+#
+# The server's Caddy (the masjid-time stack) owns ports 80/443 for every site, so this stack opens no port at all: web
+# joins the shared Docker network `edge` as `hms-web`, and the deploy job drops a site file into /opt/caddy-sites
+# that Caddy imports (Doctorly repo, docs/DEPLOY.md §9).
+#
+#   web    - nginx with the built React app, forwards /api to api
+#   api    - Flask + SQLite, data in the `data` volume
+#   backup - copies the database every few hours into the `backups` volume
+name: hms
+services:
+  api:
+    image: ${IMAGE_PREFIX}/hms-api:${TAG:-latest}
+    environment:
+      NIROG_DEMO: ${NIROG_DEMO:-0}
+      NIROG_ADMIN_PASSWORD: ${NIROG_ADMIN_PASSWORD:-}       # first start only; later changed in the app
+      NIROG_ADMIN_PIN: ${NIROG_ADMIN_PIN:-}
+      NIROG_SESSION_IDLE_MIN: ${NIROG_SESSION_IDLE_MIN:-30}
+      NIROG_UTC_OFFSET_MIN: "360"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    image: ${IMAGE_PREFIX}/hms-web:${TAG:-latest}
+    networks:
+      default:
+      edge:
+        aliases: [hms-web]
+    depends_on: [api]
+    restart: unless-stopped
+
+  backup:
+    image: ${IMAGE_PREFIX}/hms-api:${TAG:-latest}
+    command: ["python", "backup.py", "--loop"]
+    environment:
+      NIROG_BACKUP_EVERY_HOURS: ${NIROG_BACKUP_EVERY_HOURS:-6}
+      NIROG_BACKUP_KEEP_DAYS: ${NIROG_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - data:/data
+      - backups:/backups
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  data:
+  backups:
+
+networks:
+  edge:
+    external: true

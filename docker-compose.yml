@@ -1,0 +1,48 @@
+# Nirog: web (nginx + React build), api (Flask + SQLite), backup (copies the database every few hours).
+#   docker compose up --build -d      then open http://localhost:8080
+# Settings come from a `.env` file beside this one — copy `.env.example` and edit it. See docs/DEPLOY.md.
+services:
+  api:
+    build: ./api
+    container_name: nirog-api
+    environment:
+      NIROG_DEMO: ${NIROG_DEMO:-1}                      # 1 = sample data + demo accounts; 0 = a real, empty centre
+      NIROG_ADMIN_PASSWORD: ${NIROG_ADMIN_PASSWORD:-}   # used on the very first start only
+      NIROG_ADMIN_PIN: ${NIROG_ADMIN_PIN:-}             # used on the very first start only
+      NIROG_SESSION_IDLE_MIN: ${NIROG_SESSION_IDLE_MIN:-30}
+      NIROG_UTC_OFFSET_MIN: "360"
+      NIROG_PUBLIC_ORIGINS: ${NIROG_PUBLIC_ORIGINS:-}     # your website's address, if its pages call the report API directly
+    volumes:
+      - nirog-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build: ./hms-demo
+    container_name: nirog-web
+    ports:
+      - "${NIROG_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  backup:
+    build: ./api
+    container_name: nirog-backup
+    command: ["python", "backup.py", "--loop"]
+    environment:
+      NIROG_BACKUP_EVERY_HOURS: ${NIROG_BACKUP_EVERY_HOURS:-6}
+      NIROG_BACKUP_KEEP_DAYS: ${NIROG_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - nirog-data:/data
+      - ./backups:/backups                              # plain files on the host; copy this folder off the machine too
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  nirog-data:
