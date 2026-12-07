@@ -118,3 +118,4 @@
 .picker .quick button{border-style:solid;background:var(--surface-2);color:var(--text);font-size:13px;padding:4px 10px}
 .quick button.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand);border-style:solid}
 .voice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media (max-width:640px){.rx-footbar{gap:6px;padding:8px 10px;bottom:0}.rx-footbar .btn,.rx-footbar .btn.lg{flex:1 1 auto;padding:9px 10px;font-size:14px}.rx-footbar .save-state{flex-basis:100%;font-size:12px}}

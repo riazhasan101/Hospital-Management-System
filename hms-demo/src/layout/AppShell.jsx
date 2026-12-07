@@ -14,7 +14,7 @@ export function RequireAuth({ children }) {
 }
 
 function Shell() {
-  const { role, big, sim, user, demo, rail, theme } = useStore();
+  const { role, big, sim, user, demo, theme } = useStore();
   const L = useL();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
@@ -23,6 +23,12 @@ function Shell() {
 
   useEffect(() => { document.documentElement.classList.toggle('big', !!big); }, [big]);
   useEffect(() => { document.documentElement.lang = L.lang; }, [L.lang]);
+  useEffect(() => {      // Esc closes the drawer
+    if (!open) return undefined;
+    const k = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open]);
 
   // the server refuses anything outside a role's rights; this only keeps the menu honest
   const items = NAV_GROUPS.flatMap((g) => g.items);
@@ -30,12 +36,14 @@ function Shell() {
   if (here && !here.roles.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const title = here ? L.p(here.label) : pathname === '/app/account' ? L('My account', 'আমার অ্যাকাউন্ট') : '';
   const initials = user.name.split(/\s+/).filter((w) => !/^dr\.?$/i.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 
   return (
-    <div className={`shell${open ? ' open' : ''}${rail ? ' rail' : ''}`}>
-      <aside className="shell-sidebar" aria-label={L('Menu', 'মেনু')}>
-        <div className="shell-brand">{HOSPITAL.logo ? <><img className="shell-logo" src={HOSPITAL.logo} alt={HOSPITAL.short[0]} /><img className="shell-emblem" src="/emblem.png" alt="" /></> : <><span className="shell-brand-mark">{(HOSPITAL.short[0] || 'N').slice(0, 1)}</span><b>{L.p(HOSPITAL.short)}</b></>}</div>
+    <div className={`shell${open ? ' open' : ''}`}>
+      {/* clicking the rail anywhere but on an icon opens the full menu */}
+      <aside className="shell-sidebar" aria-label={L('Menu', 'মেনু')} onClick={(e) => { if (!open && !e.target.closest('a')) setOpen(true); }}>
+        <div className="shell-brand">{HOSPITAL.logo ? <><img className="shell-logo" src={HOSPITAL.logo} alt={HOSPITAL.short[0]} /><img className="shell-emblem" src="/emblem.png" alt="" /></> : <><span className="shell-brand-mark">{(HOSPITAL.short[0] || 'N').slice(0, 1)}</span><b>{L.p(HOSPITAL.short)}</b></>}
+          {open && <button className="icon-btn shell-close" onClick={() => setOpen(false)} aria-label={L('Close the menu', 'মেনু বন্ধ করুন')} title={L('Close the menu', 'মেনু বন্ধ করুন')}><Icon name="menu" /></button>}
+        </div>
         <nav className="shell-nav">
           {NAV_GROUPS.map((group) => {
             const mine = group.items.filter((i) => i.roles.includes(role));
@@ -62,7 +70,7 @@ function Shell() {
 
       <div className="shell-main">
         <header className="shell-topbar">
-          <button className="icon-btn shell-menu" onClick={() => (narrow() ? setOpen(true) : A.set({ rail: !rail }))} aria-label={L('Open or close the menu', 'মেনু খুলুন বা বন্ধ করুন')}><Icon name="menu" /></button>
+          <button className="icon-btn shell-menu" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={L('Open or close the menu', 'মেনু খুলুন বা বন্ধ করুন')}><Icon name="menu" /></button>
           <div className="shell-title">{title}</div>
           {role !== 'pat' && (
             <form onSubmit={(e) => { e.preventDefault(); if (term.trim()) { navigate('/app/patients?q=' + encodeURIComponent(term.trim())); setTerm(''); } }} style={{ display: 'contents' }}>

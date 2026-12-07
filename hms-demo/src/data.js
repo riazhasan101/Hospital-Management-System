@@ -5,36 +5,40 @@ export const ROLES = {
   doc: ['Doctor', 'ডাক্তার'], lab: ['Lab technologist', 'ল্যাব টেকনোলজিস্ট'], cons: ['Consultant (reports)', 'কনসালট্যান্ট (রিপোর্ট)'], ph: ['Pharmacy', 'ফার্মেসি'], pat: ['Patient (mobile)', 'রোগী (মোবাইল)'],
 };
 export const NAV_GROUPS = [
+  { label: ['Overview', 'সারসংক্ষেপ'], items: [
+    { key: 'dashboard', label: ['Dashboard & analytics', 'ড্যাশবোর্ড ও অ্যানালিটিক্স'], path: '/app', roles: ['admin'] },
+    { key: 'analytics', label: ['Analytics report', 'অ্যানালিটিক্স রিপোর্ট'], path: '/app/analytics', roles: ['admin'] },
+  ] },
   { label: ['Front desk', 'ফ্রন্ট ডেস্ক'], items: [
-    { key: 'dashboard', label: ['Dashboard', 'ড্যাশবোর্ড'], path: '/app', roles: ['admin'] },
     { key: 'reception', label: ['Reception & Queue', 'রিসেপশন ও সিরিয়াল'], path: '/app/reception', roles: ['admin', 'mgr'] },
     { key: 'assistant', label: ['Assistant panel', 'সহকারী প্যানেল'], path: '/app/assistant', roles: ['admin', 'asst'] },
-    { key: 'patient', label: ['Patient app', 'রোগী অ্যাপ'], path: '/app/patient', roles: ['admin', 'mgr', 'pat'] },
     { key: 'monitors', label: ['Chamber monitors', 'চেম্বার মনিটর'], path: '/app/monitors', roles: ['admin'] },
+    { key: 'patient', label: ['Patient app', 'রোগী অ্যাপ'], path: '/app/patient', roles: ['admin', 'mgr', 'pat'] },
   ] },
-  { label: ['Diagnostics', 'ডায়াগনস্টিক'], items: [
+  { label: ['Doctor', 'ডাক্তার'], items: [
+    { key: 'doctor', label: ['Prescription', 'প্রেসক্রিপশন'], path: '/app/doctor', roles: ['admin', 'doc'] },
+    { key: 'patients', label: ['Patients, history & results', 'রোগী, ইতিহাস ও রিপোর্ট'], path: '/app/patients', roles: ['admin', 'mgr', 'doc', 'asst', 'lab', 'cons', 'ph'] },
+    { key: 'followups', label: ['Follow-ups', 'ফলো-আপ'], path: '/app/followups', roles: ['admin', 'mgr', 'doc'] },
+    { key: 'rxlists', label: ['Prescription lists', 'প্রেসক্রিপশনের তালিকা'], path: '/app/rxlists', roles: ['admin', 'doc'] },
+    { key: 'beds', label: ['Admission & beds', 'ভর্তি ও বেড'], path: '/app/beds', roles: ['admin', 'mgr', 'doc'] },
+  ] },
+  { label: ['Lab & diagnostics', 'ল্যাব ও ডায়াগনস্টিক'], items: [
     { key: 'tests', label: ['Test billing', 'টেস্ট বিলিং'], path: '/app/tests', roles: ['admin', 'mgr'] },
     { key: 'samples', label: ['Sample collection', 'স্যাম্পল কালেকশন'], path: '/app/samples', roles: ['admin', 'lab'] },
     { key: 'home', label: ['Home collection', 'হোম কালেকশন'], path: '/app/home', roles: ['admin', 'mgr', 'lab'] },
-    { key: 'laboratory', label: ['Lab worklist', 'ল্যাব ওয়ার্কলিস্ট'], path: '/app/laboratory', roles: ['admin', 'lab', 'cons'] },
+    { key: 'laboratory', label: ['Lab worklist & results', 'ল্যাব ওয়ার্কলিস্ট ও রেজাল্ট'], path: '/app/laboratory', roles: ['admin', 'lab', 'cons'] },
     { key: 'reports', label: ['Reports & delivery', 'রিপোর্ট ও ডেলিভারি'], path: '/app/reports', roles: ['admin', 'mgr', 'lab', 'cons'] },
   ] },
-  { label: ['Hospital', 'হাসপাতাল'], items: [
-    { key: 'doctor', label: ['Doctor', 'ডাক্তার'], path: '/app/doctor', roles: ['admin', 'doc'] },
-    { key: 'rxlists', label: ['Prescription lists', 'প্রেসক্রিপশনের তালিকা'], path: '/app/rxlists', roles: ['admin', 'doc'] },
+  { label: ['Pharmacy', 'ফার্মেসি'], items: [
     { key: 'pharmacy', label: ['Pharmacy', 'ফার্মেসি'], path: '/app/pharmacy', roles: ['admin', 'ph'] },
-    { key: 'beds', label: ['Admission & beds', 'ভর্তি ও বেড'], path: '/app/beds', roles: ['admin', 'mgr', 'doc'] },
+  ] },
+  { label: ['Accounts', 'হিসাব'], items: [
     { key: 'billing', label: ['Billing', 'বিলিং'], path: '/app/billing', roles: ['admin', 'mgr'] },
     { key: 'collections', label: ['Cash & shift closing', 'ক্যাশ ও শিফট ক্লোজ'], path: '/app/collections', roles: ['admin', 'mgr', 'ph'] },
-    { key: 'analytics', label: ['Management analytics', 'ম্যানেজমেন্ট অ্যানালিটিক্স'], path: '/app/analytics', roles: ['admin'] },
-    { key: 'workflow', label: ['Tasks & handover', 'কাজ ও হ্যান্ডওভার'], path: '/app/workflow', roles: ['admin', 'mgr', 'asst', 'doc', 'lab', 'cons', 'ph'] },
     { key: 'mis', label: ['Reports & accounts', 'রিপোর্ট ও হিসাব'], path: '/app/mis', roles: ['admin'] },
   ] },
-  { label: ['Records', 'রেকর্ড'], items: [
-    { key: 'patients', label: ['Patients', 'রোগী'], path: '/app/patients', roles: ['admin', 'mgr', 'doc', 'asst', 'lab', 'cons', 'ph'] },
-    { key: 'followups', label: ['Follow-ups', 'ফলো-আপ'], path: '/app/followups', roles: ['admin', 'mgr', 'doc'] },
-  ] },
-  { label: ['Settings', 'সেটিংস'], items: [
+  { label: ['Administration', 'প্রশাসন'], items: [
+    { key: 'workflow', label: ['Tasks & handover', 'কাজ ও হ্যান্ডওভার'], path: '/app/workflow', roles: ['admin', 'mgr', 'asst', 'doc', 'lab', 'cons', 'ph'] },
     { key: 'settings', label: ['Admin panel', 'অ্যাডমিন প্যানেল'], path: '/app/settings', roles: ['admin'] },
     { key: 'users', label: ['Users', 'ইউজার'], path: '/app/users', roles: ['admin'] },
   ] },
@@ -44,7 +48,8 @@ export const NAV_GROUPS = [
     { key: 'ai-support', label: ['AI Patient Support', 'AI রোগী সহায়তা'], path: '/app/ai-support', roles: ['admin'] },
   ] },
 ];
-export const homeFor = (role) => NAV_GROUPS.flatMap((g) => g.items).find((i) => i.roles.includes(role)).path;
+const HOME = { lab: '/app/samples', cons: '/app/laboratory', ph: '/app/pharmacy' };   // each role's first screen after sign-in
+export const homeFor = (role) => HOME[role] || NAV_GROUPS.flatMap((g) => g.items).find((i) => i.roles.includes(role)).path;
 
 export const MODULE_PREVIEWS = {
   followup: {

@@ -1,3 +1,4 @@
+import Analytics from './Analytics.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { A, useStore, useL } from '../store.js';
@@ -225,6 +226,8 @@ export default function Dashboard() {
         </Glass>
         <Glass title={L('What just happened', 'এইমাত্র যা হলো')}><LogList items={s.log} max={7} empty={L('Nothing yet today.', 'আজ এখনো কিছু হয়নি')} /></Glass>
       </div>
+
+      <Analytics embedded />
 
       <Glass title={L('Audit log (cannot be changed or deleted)', 'অডিট লগ (বদলানো বা মোছা যায় না)')}><LogList items={s.aud} max={12} empty={L('No entries yet.', 'এখনো কিছু নেই')} /></Glass>
     </div>

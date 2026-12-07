@@ -45,8 +45,14 @@ function Seg({ value, onChange, options }) {
   return <div className="segbtn" role="group">{options.map(([k, label]) => <button key={k} className={value === k ? 'on' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{label}</button>)}</div>;
 }
 
+/** On its own page, or as the organisation report at the foot of the dashboard. */
+function Frame({ embedded, title, sub, children }) {
+  if (!embedded) return <Page title={title} sub={sub}>{children}</Page>;
+  return <section className="dx-glass an-embed"><header className="dx-head"><h2>{title}</h2>{sub && <span className="muted" style={{ fontSize: 13 }}>{sub}</span>}</header>{children}</section>;
+}
+
 /** Admin: how the centre is doing, for any period, side by side with another period. */
-export default function Analytics() {
+export default function Analytics({ embedded = false }) {
   const L = useL();
   const [today, setToday] = useState(null);
   const [preset, setPreset] = useState('30d');
@@ -84,8 +90,8 @@ export default function Analytics() {
       <div className="an-group"><label>{L('Group by', 'ভাগ করুন')}</label><Seg value={by} onChange={setBy} options={[['auto', L('Auto', 'অটো')], ['day', L('Day', 'দিন')], ['week', L('Week', 'সপ্তাহ')], ['month', L('Month', 'মাস')]]} /></div>
     </div>
   );
-  const title = L('Management analytics', 'ম্যানেজমেন্ট অ্যানালিটিক্স');
-  if (!d) return <Page title={title}>{head}</Page>;
+  const title = embedded ? L('Organisation analytics report', 'প্রতিষ্ঠানের অ্যানালিটিক্স রিপোর্ট') : L('Management analytics', 'ম্যানেজমেন্ট অ্যানালিটিক্স');
+  if (!d) return <Frame embedded={embedded} title={title}>{head}</Frame>;
 
   const c = d.cmp; const t = d.totals; const pt = c?.totals;
   const curName = rangeText(d.from, d.to);
@@ -105,7 +111,7 @@ export default function Analytics() {
     [L('Patients seen', 'রোগী দেখা'), L.n(t.patients), t.patients, pt?.patients, true, d.cur.patients, L(`${t.newPatients} new`, `${L.n(t.newPatients)} জন নতুন`)],
   ];
   return (
-    <Page title={title} sub={`${curName}${c ? ` ${L('compared with', 'তুলনা')} ${prevName}` : ''}${busy ? ' …' : ''}`}>
+    <Frame embedded={embedded} title={title} sub={`${curName}${c ? ` ${L('compared with', 'তুলনা')} ${prevName}` : ''}${busy ? ' …' : ''}`}>
       {head}
       <div className="stack" style={{ opacity: busy ? 0.6 : 1, transition: 'opacity .15s' }}>
         <div className="an-kpis">
@@ -159,6 +165,6 @@ export default function Analytics() {
         </Panel>
         <p className="note">{L('Accounts by referrer, expenses by head and dues are in Reports & accounts.', 'রেফারার, খরচের খাত ও বাকির হিসাব “রিপোর্ট ও হিসাব” পাতায়।')}</p>
       </div>
-    </Page>
+    </Frame>
   );
 }
