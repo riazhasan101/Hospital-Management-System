@@ -22,6 +22,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import report_pdf
+import interactions
 import seed
 
 DB = os.environ.get('NIROG_DB', str(Path(__file__).parent / 'nirog.db'))
@@ -119,6 +120,7 @@ MIGRATE = (
     ('bed', 'rate', 'INTEGER NOT NULL DEFAULT 0'), ('patient', 'sms_optout', 'INTEGER NOT NULL DEFAULT 0'),
     ('dx_order', 'token', 'TEXT'), ('dx_item', 'verified_at', 'INTEGER'), ('consult', 'invest', "TEXT NOT NULL DEFAULT ''"),
     ('patient', 'merged_into', 'INTEGER'), ('medicine', 'generic', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'degrees', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'desig', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'reg', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'chamber', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'phone', "TEXT NOT NULL DEFAULT ''"),
+    ('doctor', 'photo', 'BLOB'), ('doctor', 'photo_at', 'INTEGER'),
 )
 
 
@@ -144,6 +146,12 @@ def init_db(reset=False):
         # the old demo centre name becomes the FitX centre (one time; the admin can still change it in Settings)
         c.execute("UPDATE tenant SET name_en='FitX Diagnostic & Consultation Centre', name_bn='ফিটএক্স ডায়াগনস্টিক অ্যান্ড কনসালটেশন সেন্টার', short_en='FitX Diagnostic', short_bn='ফিটএক্স ডায়াগনস্টিক', addr_en='Akran Shopping Center, Akran Bazar, Birulia, Savar', addr_bn='আকরান শপিং সেন্টার, আকরান বাজার, বিরুলিয়া, সাভার' WHERE name_en LIKE 'Shimultala General Hospital%'")
         c.execute("UPDATE tenant SET addr_en='Akran Shopping Center, Akran Bazar, Birulia, Savar', addr_bn='আকরান শপিং সেন্টার, আকরান বাজার, বিরুলিয়া, সাভার' WHERE name_en LIKE 'FitX%' AND addr_en LIKE '%Hotline 16219%'")
+        demo_pic = Path(__file__).parent / 'assets' / 'demo-doctor.jpg'
+        if DEMO and demo_pic.is_file() and not c.execute("SELECT 1 FROM meta WHERE tenant_id=? AND k='demo_photo'", (T,)).fetchone():   # once: the demo's first doctor gets a face
+            first = c.execute('SELECT id FROM doctor WHERE tenant_id=? AND photo_at IS NULL ORDER BY id LIMIT 1', (T,)).fetchone()
+            if first:
+                c.execute('UPDATE doctor SET photo=?, photo_at=? WHERE id=?', (demo_pic.read_bytes(), now(), first['id']))
+            c.execute("INSERT INTO meta (tenant_id,k,v) VALUES (?,'demo_photo','1')", (T,))
         if c.execute("SELECT 1 FROM tenant WHERE name_en LIKE 'FitX%'").fetchone():      # the FitX centre's own details, only where nothing was typed yet
             for k, v in (('h_phone', '01616959576'), ('h_email', 'fitxdiagnostic@gmail.com'), ('h_tag', 'সুস্থতার প্রত্যয়ে...'), ('h_logo', '1')):
                 c.execute('INSERT OR IGNORE INTO meta (tenant_id,k,v) VALUES (?,?,?)', (T, k, v))
@@ -853,6 +861,10 @@ def a_consult_finalize(doc, allergyOverride=''):
         raise Refuse(f"ALLERGY: patient is allergic to {p['allergies']} — {', '.join(hits)}. Type a reason to continue.", f"অ্যালার্জি: রোগীর {p['allergies']}-এ অ্যালার্জি — {', '.join(hits)}। চালিয়ে যেতে কারণ লিখুন।", 409)
     if hits:
         audit(f"Allergy warning overridden for {p['code']} ({', '.join(hits)}). Reason: {why}", f"{p['code']}-এর অ্যালার্জি সতর্কতা উপেক্ষা ({', '.join(hits)})। কারণ: {why}")
+    warn = interaction_hits([m['name'] for m in rx])
+    if warn:
+        pairs = '; '.join(f"{w['a']} + {w['b']} ({w['sev']})" for w in warn)
+        audit(f"Interaction warning seen for {p['code']}: {pairs}", f"{p['code']}-এর প্রেসক্রিপশনে ওষুধের পারস্পরিক ঝুঁকির সতর্কতা দেখানো হয়েছে: {pairs}")
     run("UPDATE consult SET status='final', finalized_at=?, finalized_by=?, allergy_override=? WHERE id=?", now(), g.user['name'], why if hits else '', c['id'])
     t = f"{d['name']} ({', '.join(m['name'] for m in rx) or 'advice only'})"
     run('INSERT INTO record (tenant_id,patient_id,at,t_en,t_bn) VALUES (?,?,?,?,?)', T, p['id'], now(), f'Prescription – {t}', f'প্রেসক্রিপশন – {t}')
@@ -1276,6 +1288,27 @@ def one_year_back(d):
         return d.replace(year=d.year - 1)
     except ValueError:
         return d.replace(year=d.year - 1, day=28)
+
+
+def interaction_hits(names):
+    known = {m['name'].lower(): m['generic'].lower() for m in q("SELECT name, generic FROM medicine WHERE tenant_id=? AND generic!=''", T)}
+    # the prescription writes 'Tab. Napa 500mg' for the pharmacy's 'Napa 500mg'
+    generics = {n.lower(): known.get(n.lower()) or known.get(interactions.FORM.sub('', n.lower()).strip()) for n in names}
+    return interactions.check(names, {k: v for k, v in generics.items() if v})
+
+
+@app.post('/api/rxcheck')
+def rxcheck():
+    """Known risky pairs among the medicines on a prescription. A warning only; it never suggests a medicine (NF-14)."""
+    g.user = current_user(touch=True)
+    if not g.user:
+        return jsonify(error=['Please sign in', 'সাইন ইন করুন']), 401
+    if g.user['role'] not in ('doc', 'admin'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403
+    names = (request.get_json(silent=True) or {}).get('rx')
+    if not isinstance(names, list):
+        return jsonify(error=['Bad request', 'ভুল অনুরোধ']), 400
+    return jsonify(warnings=interaction_hits([str(n)[:120] for n in names[:40]]))
 
 
 @app.get('/api/analytics')
@@ -1807,6 +1840,27 @@ def a_doctor_save(name, specEn='', specBn='', room='', fee=0, active=True, id=No
         audit(f'Doctor added: {name} (fee ৳{fee})', f'ডাক্তার যোগ: {name} (ফি ৳{bn(fee)})')
 
 
+@action('doctorPhoto', 'admin', 'doc')
+def a_doctor_photo(id, data=''):
+    """The doctor's picture for the waiting-room monitor: a square JPEG (the browser crops it), sent as base64; empty takes it off.
+    A doctor may change only their own picture."""
+    import base64
+    import binascii
+    d = doctor(id)
+    if not data:
+        run('UPDATE doctor SET photo=NULL, photo_at=NULL WHERE id=?', d['id'])
+        audit(f"Photo removed: {d['name']}", f"ছবি সরানো হয়েছে: {d['name']}")
+        return
+    try:
+        raw = base64.b64decode(str(data), validate=True)
+    except (binascii.Error, ValueError):
+        raise Refuse('The picture could not be read', 'ছবিটি পড়া যায়নি')
+    if not raw.startswith(DOC_TYPES['image/jpeg']) or len(raw) > 600 * 1024:
+        raise Refuse('Send a JPEG picture under 600 KB', '৬০০ KB-এর কম JPEG ছবি দিন')
+    run('UPDATE doctor SET photo=?, photo_at=? WHERE id=?', raw, now(), d['id'])
+    audit(f"Photo changed: {d['name']}", f"ছবি বদলানো হয়েছে: {d['name']}")
+
+
 @action('doctorToken', 'admin')
 def a_doctor_token(id):
     d = doctor(id)
@@ -2139,7 +2193,8 @@ def build_state():
             continue
         row = {'active': bool(d['active']), 'id': d['id'], 'n': d['name'], 's': [d['spec_en'], d['spec_bn']], 'room': d['room'], 'c': d['cur'], 'l': d['last'],
                'late': d['late'], 'px': d['px'], 'pin': bool(d['pin_name']), 'fee': d['fee'],
-               'degrees': d['degrees'], 'desig': d['desig'], 'reg': d['reg'], 'chamber': d['chamber'], 'phone': d['phone']}
+               'degrees': d['degrees'], 'desig': d['desig'], 'reg': d['reg'], 'chamber': d['chamber'], 'phone': d['phone'],
+               'photo': f"/api/doctor-photo/{d['id']}?v={d['photo_at']}" if d['photo_at'] else ''}
         if see('admin'):
             row['token'] = d['token']
         if see('admin', 'doc', 'asst') and (role == 'admin' or u['doctor_id'] == d['id']):
@@ -2285,7 +2340,35 @@ def monitor(token):
     if not d:
         return jsonify(error=['Monitor not paired', 'মনিটর পেয়ার করা নেই']), 404
     t = one('SELECT * FROM tenant WHERE id=?', d['tenant_id'])
-    return jsonify(hospital=hospital(t), n=d['name'], s=[d['spec_en'], d['spec_bn']], room=d['room'], c=d['cur'], l=d['last'], late=d['late'], pin=bool(d['pin_name']))
+    return jsonify(hospital=hospital(t), n=d['name'], s=[d['spec_en'], d['spec_bn']], room=d['room'], c=d['cur'], l=d['last'], late=d['late'], pin=bool(d['pin_name']),
+                   degrees=d['degrees'], photo=f"/api/monitor/{token}/photo?v={d['photo_at']}" if d['photo_at'] else '', perMin=minutes_per_patient(d))
+
+
+def minutes_per_patient(d):
+    """Average minutes between finished consultations of this doctor today, for the wait shown on the monitor (8 when unknown)."""
+    lo = day_ms(today())
+    ts = [r['finalized_at'] for r in q('SELECT finalized_at FROM consult WHERE tenant_id=? AND doctor_id=? AND finalized_at>=? ORDER BY finalized_at', d['tenant_id'], d['id'], lo)]
+    gaps = [(b - a) / 60000 for a, b in zip(ts, ts[1:]) if 0 < b - a < 3600000]
+    return max(3, min(30, round(sum(gaps) / len(gaps)))) if len(gaps) >= 2 else 8
+
+
+@app.get('/api/monitor/<token>/photo')
+def monitor_photo(token):
+    d = one('SELECT photo FROM doctor WHERE token=?', token)
+    if not d or not d['photo']:
+        return jsonify(error=['No photo', 'ছবি নেই']), 404
+    return Response(d['photo'], mimetype='image/jpeg', headers={'Cache-Control': 'max-age=86400'})
+
+
+@app.get('/api/doctor-photo/<int:did>')
+def doctor_photo(did):
+    g.user = current_user(touch=False)
+    if not g.user:
+        return jsonify(error=['Please sign in', 'সাইন ইন করুন']), 401
+    d = one('SELECT photo FROM doctor WHERE tenant_id=? AND id=?', T, did)
+    if not d or not d['photo']:
+        return jsonify(error=['No photo', 'ছবি নেই']), 404
+    return Response(d['photo'], mimetype='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @app.post('/api/monitor/<token>/exit')

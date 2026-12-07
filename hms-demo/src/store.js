@@ -206,6 +206,8 @@ export const A = {
   passwordChange: (current, password) => act('passwordChange', { current, password }),
   doctorSave: (o) => act('doctorSave', o),
   doctorToken: (id) => act('doctorToken', { id }),
+  doctorPhoto: async (id, file) => act('doctorPhoto', { id, data: file ? await squareJpeg(file) : '' }),
+  async rxCheck(rx) { const { res, data } = await api('/rxcheck', { rx }); return res.ok ? data.warnings : []; },
   testSave: (o) => act('testSave', o),
   medSave: (o) => act('medSave', o),
   medStock: (id, delta, reason) => act('medStock', { id, delta, reason }),
@@ -215,3 +217,17 @@ export const A = {
   async monitor(token) { const { res, data } = await api('/monitor/' + encodeURIComponent(token)); return res.ok ? data : null; },
   async monitorExit(token, pin) { const { data } = await api(`/monitor/${encodeURIComponent(token)}/exit`, { pin }); return !!data.ok; },
 };
+
+/** A picture cropped square (a little above the middle, where the face usually is), 480 px JPEG, as base64 without the data: prefix. */
+export async function squareJpeg(file, size = 480) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = Math.max(0, Math.min((img.naturalHeight - side) / 3, img.naturalHeight - side));
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    return c.toDataURL('image/jpeg', 0.86).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}

@@ -232,3 +232,39 @@ export function Ring({ pct, size = 84, label }) {
     </svg>
   );
 }
+
+/** Donut of a few parts (2–5). parts: [{ name, value }]. The centre shows the total, or the part under the pointer. */
+export function Donut({ parts, size = 148, fmt = (v) => v, center }) {
+  const L = useL();
+  const [hover, setHover] = useState(null);
+  const total = parts.reduce((a, p) => a + (p.value || 0), 0);
+  const r = size / 2 - 12; const c = 2 * Math.PI * r; const m = size / 2;
+  let at = 0;
+  const shown = hover === null ? null : parts[hover];
+  return (
+    <div className="donut">
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label={parts.map((p) => `${p.name} ${p.value}`).join(', ')}>
+        <circle cx={m} cy={m} r={r} fill="none" className="donut-bg" strokeWidth="16" />
+        {total > 0 && parts.map((p, i) => {
+          const len = (p.value / total) * c; const gap = parts.filter((x) => x.value > 0).length > 1 ? Math.min(3, len / 3) : 0;
+          const el = p.value > 0 ? (
+            <circle key={i} cx={m} cy={m} r={r} fill="none" className={`donut-s s${i}`} strokeWidth={hover === i ? 20 : 16}
+              strokeDasharray={`${Math.max(len - gap, 0.1)} ${c}`} strokeDashoffset={-at} transform={`rotate(-90 ${m} ${m})`}
+              onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} />
+          ) : null;
+          at += len;
+          return el;
+        })}
+        <text x={m} y={m - 2} textAnchor="middle" className="donut-v">{shown ? fmt(shown.value) : center ?? fmt(total)}</text>
+        <text x={m} y={m + 17} textAnchor="middle" className="donut-l">{shown ? `${total ? Math.round((shown.value / total) * 100) : 0}%` : L('total', 'মোট')}</text>
+      </svg>
+      <div className="donut-keys">
+        {parts.map((p, i) => (
+          <span key={i} className={hover === i ? 'on' : ''} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+            <i className={`s${i}`} />{p.name}<b>{fmt(p.value)}</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

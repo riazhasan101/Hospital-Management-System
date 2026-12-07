@@ -39,7 +39,7 @@ export default function RxMaker({ f, patch, editable, meds, doctorId, recent }) 
   const move = (i, d) => { const a = [...f.rx]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; patch({ rx: a }); };
   const remove = (i) => patch({ rx: f.rx.length > 1 ? f.rx.filter((_, j) => j !== i) : [{ ...noRx }] });
   const setForm = (i, form) => { const n = bare(f.rx[i].name); setRx(i, { name: form ? `${form} ${n}` : n }); };
-  const useTpl = (t) => {
+  const applyTpl = (t) => {
     const items = t.rx.map((r) => (Array.isArray(r) ? { name: r[0], dose: r[1], when: r[2], days: r[3], note: r[4] } : r));
     const base = f.rx.filter((m) => m.name.trim());
     const add = items.filter((m) => !has(m.name)).map((m) => ({ ...noRx, ...m }));
@@ -61,9 +61,9 @@ export default function RxMaker({ f, patch, editable, meds, doctorId, recent }) 
         <>
           <div className="rxm-label">{L('Templates', 'টেমপ্লেট')}</div>
           <div className="pick">
-            {STARTERS.map((t) => <button key={t.name} className="btn o" onClick={() => useTpl(t)}>{t.name}</button>)}
+            {STARTERS.map((t) => <button key={t.name} className="btn o" onClick={() => applyTpl(t)}>{t.name}</button>)}
             {mine.map((t) => (
-              <span key={t.name} className="rxm-mine"><button className="btn o" onClick={() => useTpl(t)}>★ {t.name}</button><button className="rxm-x" aria-label={L('Remove template', 'টেমপ্লেট মুছুন')} onClick={() => dropMine(t.name)}>✕</button></span>
+              <span key={t.name} className="rxm-mine"><button className="btn o" onClick={() => applyTpl(t)}>★ {t.name}</button><button className="rxm-x" aria-label={L('Remove template', 'টেমপ্লেট মুছুন')} onClick={() => dropMine(t.name)}>✕</button></span>
             ))}
           </div>
 

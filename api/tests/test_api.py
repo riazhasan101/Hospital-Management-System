@@ -138,7 +138,8 @@ def test_monitor_is_paired_and_shows_no_names(fresh):
     admin, anon = client('admin'), client()
     token = state(admin)['doctors'][0]['token']
     m = anon.get(f'/api/monitor/{token}').get_json()
-    assert m['c'] == 14 and set(m) == {'hospital', 'n', 's', 'room', 'c', 'l', 'late', 'pin'}
+    assert m['c'] == 14 and set(m) == {'hospital', 'n', 's', 'room', 'c', 'l', 'late', 'pin', 'degrees', 'photo', 'perMin'}
+    assert m['photo'].startswith(f'/api/monitor/{token}/photo') and m['perMin'] == 8      # the demo's first doctor has a picture
     assert anon.get('/api/monitor/wrong').status_code == 404
     assert anon.post(f'/api/monitor/{token}/exit', json={'pin': '1234'}).get_json()['ok'] is True
     for _ in range(5):
@@ -770,3 +771,43 @@ def test_analytics_and_workflow(fresh):
     assert h['last']['checks'][0]['ok'] and not h['last']['checks'][1]['ok']
     assert act(lab, 'handoverItems', items=['x']).status_code == 403
     assert client('patient').get('/api/workflow').status_code == 403
+
+
+JPEG = bytes([0xFF, 0xD8, 0xFF, 0xE0]) + b'0' * 200
+
+
+def test_doctor_photo_on_the_monitor(fresh):
+    import base64
+    admin, doc, anon = client('admin'), client('doctor'), client()
+    d = state(admin)['doctors'][0]
+    mine = state(doc)['user']['doctorId']
+    other = next(x['id'] for x in state(admin)['doctors'] if x['id'] != mine)
+    data = base64.b64encode(JPEG).decode()
+    assert act(client('manager'), 'doctorPhoto', id=d['id'], data=data).status_code == 403
+    assert act(doc, 'doctorPhoto', id=other, data=data).status_code == 403            # only their own picture
+    assert act(admin, 'doctorPhoto', id=d['id'], data=base64.b64encode(b'%PDF-1.4').decode()).status_code == 400
+    assert act(admin, 'doctorPhoto', id=d['id'], data=data).status_code == 200
+    assert act(doc, 'doctorPhoto', id=mine, data=data).status_code == 200
+    d = next(x for x in state(admin)['doctors'] if x['id'] == d['id'])
+    assert d['photo'].startswith(f"/api/doctor-photo/{d['id']}?v=")
+    assert anon.get(d['photo']).status_code == 401
+    assert admin.get(d['photo']).data == JPEG
+    m = anon.get(f"/api/monitor/{d['token']}").get_json()
+    assert anon.get(m['photo']).data == JPEG and 'name' not in m
+    assert act(admin, 'doctorPhoto', id=d['id'], data='').status_code == 200
+    assert anon.get(f"/api/monitor/{d['token']}").get_json()['photo'] == ''
+
+
+def test_interaction_warnings(fresh):
+    doc = client('doctor')
+    rx = ['Tab. Napa 500mg', 'Tab. Ace 100mg', 'Tab. Clonazepam 0.5mg', 'Tab. Tramadol 50mg', 'Tab. Losartan 50mg', 'Tab. Naproxen 500mg']
+    assert client('manager').post('/api/rxcheck', json={'rx': rx}).status_code == 403
+    assert client().post('/api/rxcheck', json={'rx': rx}).status_code == 401
+    assert doc.post('/api/rxcheck', json={'rx': 'x'}).status_code == 400
+    w = doc.post('/api/rxcheck', json={'rx': rx}).get_json()['warnings']
+    pairs = {(x['a'], x['b']): x['sev'] for x in w}
+    assert pairs[('Tab. Ace 100mg', 'Tab. Napa 500mg')] == 'major'                 # same generic (paracetamol) twice
+    assert pairs[('Tab. Clonazepam 0.5mg', 'Tab. Tramadol 50mg')] == 'major'      # benzodiazepine + opioid
+    assert pairs[('Tab. Losartan 50mg', 'Tab. Naproxen 500mg')] == 'moderate'     # NSAID + ARB
+    assert w[0]['sev'] == 'major' and all(x['bn'] for x in w)
+    assert doc.post('/api/rxcheck', json={'rx': ['Tab. Napa 500mg', 'Cap. Seclo 20mg']}).get_json()['warnings'] == []

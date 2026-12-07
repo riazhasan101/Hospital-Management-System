@@ -30,8 +30,9 @@ export default function Monitors() {
         <Panel title={L('How a monitor works', 'মনিটর কীভাবে কাজ করে')}>
           <ul className="note" style={{ margin: 0, paddingLeft: 18 }}>
             <li>{L("Each monitor is paired to one chamber by a secret link and cannot see another doctor's data.", 'প্রতিটি মনিটর গোপন টোকেন দিয়ে একটি চেম্বারের সাথে পেয়ার করা, অন্য ডাক্তারের ডেটা দেখতে পারে না।')}</li>
-            <li>{L('Fullscreen shows only: now serving, next three, and delay/emergency status. No menu, no login, no clinical data.', 'ফুলস্ক্রিনে শুধু লাইভ সিরিয়াল: এখন চলছে, পরবর্তী ৩টি, আর দেরি/জরুরি স্ট্যাটাস। মেনু, লগইন, ক্লিনিক্যাল তথ্য কিছুই নেই।')}</li>
+            <li>{L('Fullscreen shows the doctor (photo, name, degrees), now serving, the next four with a wait estimate, delay or emergency status, a clock and health tips. A chime plays when the number changes. No patient names, no menu, no clinical data.', 'ফুলস্ক্রিনে দেখায় ডাক্তারের ছবি, নাম ও ডিগ্রি, এখন চলছে, পরবর্তী ৪টি সিরিয়াল ও আনুমানিক অপেক্ষা, দেরি/জরুরি স্ট্যাটাস, ঘড়ি আর স্বাস্থ্য টিপস। নম্বর বদলালে চাইম বাজে। রোগীর নাম, মেনু বা ক্লিনিক্যাল তথ্য নেই।')}</li>
             <li>{L('Closing it needs the admin PIN (demo: 1234). Open it in a new window on the chamber TV and it follows this screen live.', 'বন্ধ করতে অ্যাডমিন PIN লাগে (ডেমো: 1234)। চেম্বারের টিভিতে নতুন উইন্ডোতে খুললে এই স্ক্রিনের সাথে লাইভ আপডেট হয়।')}</li>
+            <li>{L('Set each doctor’s photo in Settings → Doctors (click the round picture).', 'প্রতিটি ডাক্তারের ছবি দিন Settings → Doctors-এ (গোল ছবিতে ক্লিক করুন)।')}</li>
           </ul>
         </Panel>
       </div>

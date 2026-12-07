@@ -63,6 +63,21 @@ function HospitalTab() {
   );
 }
 
+/** The doctor's picture for the waiting-room monitor: click to choose a photo, it is cropped square in the browser. */
+export function DoctorPhoto({ d, size = 44 }) {
+  const L = useL();
+  const initial = (d.n || '').replace(/^(dr\.?|ডা\.?)\s*/i, '').slice(0, 1) || '?';
+  return (
+    <span className="doc-photo" style={{ width: size, height: size }}>
+      <label title={L('Change photo (shown on the waiting-room monitor)', 'ছবি বদলান (ওয়েটিং রুমের মনিটরে দেখায়)')}>
+        {d.photo ? <img src={d.photo} alt="" /> : <b>{initial}</b>}
+        <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) A.doctorPhoto(d.id, f); }} />
+      </label>
+      {d.photo && <button type="button" aria-label={L('Remove photo', 'ছবি সরান')} onClick={() => A.doctorPhoto(d.id, null)}>✕</button>}
+    </span>
+  );
+}
+
 const noDoc = { id: null, name: '', specEn: '', specBn: '', room: '', fee: '', active: true, degrees: '', desig: '', reg: '', chamber: '', phone: '' };
 function DoctorsTab() {
   const s = useStore();
@@ -101,7 +116,7 @@ function DoctorsTab() {
             <tbody>
               {s.doctors.map((d) => (
                 <tr key={d.id} className={d.active ? '' : 'off'}>
-                  <td>{d.n}<div className="muted" style={{ fontSize: 12 }}>{L.p(d.s)}</div></td><td>{d.room}</td><td className="mono">{L.money(d.fee)}</td><td><Status on={d.active} /></td>
+                  <td><div className="doc-cell"><DoctorPhoto d={d} /><span>{d.n}<div className="muted" style={{ fontSize: 12 }}>{L.p(d.s)}</div></span></div></td><td>{d.room}</td><td className="mono">{L.money(d.fee)}</td><td><Status on={d.active} /></td>
                   <td><div className="form-row">
                     <button className="btn o" onClick={() => setF({ id: d.id, name: d.n, specEn: d.s[0] || '', specBn: d.s[1] || '', room: d.room || '', fee: d.fee, active: d.active, degrees: d.degrees || '', desig: d.desig || '', reg: d.reg || '', chamber: d.chamber || '', phone: d.phone || '' })}>{L('Edit', 'এডিট')}</button>
                     <button className="btn o" onClick={() => A.doctorSave({ id: d.id, name: d.n, specEn: d.s[0], specBn: d.s[1], room: d.room, fee: d.fee, active: !d.active, degrees: d.degrees, desig: d.desig, reg: d.reg, chamber: d.chamber, phone: d.phone })}>{d.active ? L('Switch off', 'বন্ধ করুন') : L('Switch on', 'চালু করুন')}</button>

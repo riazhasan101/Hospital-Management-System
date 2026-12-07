@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { A, useStore, useL, TESTS, clock } from '../store.js';
 import { Page, Panel } from './ui.jsx';
 import RxMaker, { noRx } from './RxMaker.jsx';
 import { RxSheet } from './RxSheet.jsx';
+import { applySpeech, useSpeech, SECTIONS } from '../voice.js';
+import Icon from '../icons.jsx';
 
 export { DOSES, WHEN } from './RxSheet.jsx';
 const blank = { complaint: '', exam: '', diagnosis: '', advice: '', invest: '', rx: [{ ...noRx }], followupDays: 0 };
+const SEC_LABEL = { complaint: ['Complaint', 'সমস্যা'], history: ['History', 'ইতিহাস'], exam: ['Examination', 'পরীক্ষা'], diagnosis: ['Diagnosis', 'ডায়াগনসিস'], invest: ['Tests', 'টেস্ট'], rx: ['Medicines', 'ওষুধ'], advice: ['Advice', 'পরামর্শ'], followup: ['Follow-up', 'ফলো-আপ'] };
 const daysBetween = (a, b) => (a && b ? Math.round((new Date(b) - new Date(a)) / 864e5) : 0);
 const fromConsult = (c) => (c ? { complaint: c.complaint, exam: c.exam, diagnosis: c.diagnosis, advice: c.advice, invest: c.invest || '', rx: c.rx.length ? c.rx : [{ ...noRx }], followupDays: daysBetween(c.day, c.followupDay) } : blank);
 
@@ -42,6 +45,12 @@ export default function Doctor() {
   const [amend, setAmend] = useState(null);     // reason text while amending a final consultation
   const [override, setOverride] = useState(null); // allergy override reason once the server has warned
   const form = useRef(f); form.current = f;
+  const [section, setSectionState] = useState('complaint');   // where dictation goes now
+  const secRef = useRef('complaint');
+  const setSection = (k) => { secRef.current = k; setSectionState(k); };
+  const [vlang, setVlang] = useState(L.lang);
+  const [heard, setHeard] = useState([]);
+  const [warns, setWarns] = useState([]);
 
   useEffect(() => { setF(fromConsult(c)); setDirty(false); setAmend(null); setOverride(null); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const final = c?.status === 'final';
@@ -64,7 +73,33 @@ export default function Doctor() {
 
   const up = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setDirty(true); };
   const patch = (o) => { setF((x) => ({ ...x, ...o })); setDirty(true); };
-  const setRx = (i, k, v) => { setF({ ...f, rx: f.rx.map((m, j) => (j === i ? { ...m, [k]: v } : m)) }); setDirty(true); };
+
+  // Voice: the browser writes down what the doctor says; voice.js puts each sentence in its part of the prescription.
+  // It only writes what was said, never suggests a diagnosis or a medicine (NF-14).
+  const meds = useMemo(() => s.med.filter((m) => m.active !== false).map((m) => ({ name: m.n, generic: m.g || '' })), [s.med]);
+  const hear = (t) => {
+    const cur = form.current;
+    if (!editable) return;
+    setHeard((h) => [...h.slice(-5), t]);
+    const r = applySpeech(t, cur, secRef.current, meds, s.today);
+    const o = { ...r.patch };
+    if (o.history) { o.complaint = [cur.complaint.trim(), `H/O: ${o.history.replace(cur.history || '', '').trim()}`].filter(Boolean).join('\n'); delete o.history; }
+    if (o.followupDay) { o.followupDays = Math.max(0, daysBetween(s.today, o.followupDay)); delete o.followupDay; }
+    if (o.rx) o.rx = o.rx.map(({ cont, ...m }) => ({ ...noRx, ...m, note: m.note || (cont ? 'চলবে' : '') }));
+    if (Object.keys(o).length) { form.current = { ...cur, ...o }; patch(o); }
+    setSection(r.section === 'history' ? 'complaint' : r.section);
+  };
+  const speech = useSpeech({ lang: vlang, onText: hear });
+  useEffect(() => { if (!editable && speech.on) speech.stop(); }, [editable]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // known risky pairs among the medicines, checked on the server a moment after the list changes (a warning only)
+  const medKey = f.rx.map((m) => m.name.trim()).filter(Boolean).join('|');
+  useEffect(() => {
+    const names = medKey ? medKey.split('|') : [];
+    let on = true;
+    const t = setTimeout(() => (names.length < 2 ? setWarns([]) : A.rxCheck(names).then((w) => on && setWarns(w || []))), names.length < 2 ? 0 : 500);
+    return () => { on = false; clearTimeout(t); };
+  }, [medKey]);
 
   async function finalize() {
     if (!(await saveDraft())) return;
@@ -101,9 +136,25 @@ export default function Doctor() {
         {p && (
           <div className="rx-layout">
             <div className="rx-main">
+            {editable && (speech.supported ? (
+              <div className={`vbar${speech.on ? ' on' : ''}`}>
+                <button className={`mic${speech.on ? ' on' : ''}`} onClick={speech.toggle} aria-pressed={speech.on}>
+                  <Icon name="mic" />{speech.on ? L('Listening… tap to stop', 'শুনছি… থামাতে চাপুন') : L('Speak the prescription', 'বলে প্রেসক্রিপশন লিখুন')}
+                </button>
+                <div className="segbtn" role="group" aria-label={L('Language you speak', 'যে ভাষায় বলবেন')}>
+                  <button className={vlang === 'bn' ? 'on' : ''} onClick={() => setVlang('bn')}>বাংলা</button>
+                  <button className={vlang === 'en' ? 'on' : ''} onClick={() => setVlang('en')}>English</button>
+                </div>
+                {speech.on ? (
+                  <div className="vbar-secs">{SECTIONS.filter(([k]) => k !== 'history').map(([k]) => <button key={k} className={section === k ? 'on' : ''} onClick={() => setSection(k)}>{L.p(SEC_LABEL[k])}</button>)}</div>
+                ) : <span className="muted vbar-help">{L('Say a heading, then the text: "complaint fever 3 days … medicine Napa 500 1+1+1 after meal 5 days … advice drink water … follow up 7 days".', 'আগে অংশের নাম, তারপর কথা: "সমস্যা জ্বর ৩ দিন … ওষুধ নাপা ৫০০ ১+১+১ খাবারের পরে ৫ দিন … পরামর্শ পানি বেশি খাবেন … ফলো আপ ৭ দিন"।')}</span>}
+                {speech.on && <div className="vbar-heard"><b>{L('Writing in', 'লেখা হচ্ছে')}: {L.p(SEC_LABEL[section])}</b> {heard.slice(-2).join(' · ')} <i>{speech.interim}</i></div>}
+                {speech.error && <div className="allergy" style={{ width: '100%' }}>{speech.error === 'mic' ? L('Microphone permission is blocked. Allow it from the address bar.', 'মাইক্রোফোনের অনুমতি বন্ধ। অ্যাড্রেস বার থেকে অনুমতি দিন।') : L('Voice needs an internet connection. You can still type or tap the lists.', 'ভয়েসের জন্য ইন্টারনেট লাগে। টাইপ করে বা লিস্ট থেকে বেছে লেখা যাবে।')}</div>}
+              </div>
+            ) : <p className="note">{L('Voice dictation works in Chrome or Edge. Typing and the pick lists work everywhere.', 'ভয়েস Chrome বা Edge-এ চলে। টাইপ ও পিক লিস্ট সব জায়গায় চলে।')}</p>)}
             <Panel title={L('Consultation note', 'কনসালটেশন নোট')} right={final ? <span className="badge ok">{L('Finalized', 'ফাইনাল')} · v{c.version}</span> : <span className="badge warn">{L('Draft', 'ড্রাফট')}</span>}>
               {[['complaint', L('Chief complaint', 'প্রধান সমস্যা'), 2], ['exam', L('Examination (O/E)', 'পরীক্ষা (O/E)'), 2], ['diagnosis', L('Diagnosis', 'ডায়াগনসিস'), 1], ['advice', L('Advice', 'পরামর্শ'), 2]].map(([k, label, rows]) => (
-                <label key={k} className="field" style={{ marginBottom: 10 }}>{label}<textarea className="area" rows={rows} disabled={!editable} value={f[k]} onChange={up(k)} /></label>
+                <label key={k} className={`field${speech.on && section === k ? ' listening' : ''}`} style={{ marginBottom: 10 }}>{label}<textarea className="area" rows={rows} disabled={!editable} value={f[k]} onChange={up(k)} onFocus={() => setSection(k)} /></label>
               ))}
               <label className="field">{L('Follow-up', 'ফলো-আপ')}
                 <select disabled={!editable} value={f.followupDays} onChange={(e) => { setF({ ...f, followupDays: +e.target.value }); setDirty(true); }}>
@@ -115,7 +166,20 @@ export default function Doctor() {
 
             <Panel title={L('Prescription', 'প্রেসক্রিপশন')}>
               <datalist id="meds">{s.med.map((m) => <option key={m.id} value={m.n} label={m.g || undefined} />)}</datalist>
-              <RxMaker f={f} patch={patch} editable={!!editable} meds={s.med} doctorId={d.id} recent={[...new Set(cur.history.flatMap((h) => h.rx))]} />
+              <div className={speech.on && section === 'rx' ? 'listening' : ''}>
+                <RxMaker f={f} patch={patch} editable={!!editable} meds={s.med} doctorId={d.id} recent={[...new Set(cur.history.flatMap((h) => h.rx))]} />
+              </div>
+              {warns.length > 0 && (
+                <div className="ddi" role="note">
+                  <b>⚠ {L('Medicine interaction check (a warning only, you decide)', 'ওষুধের পারস্পরিক ঝুঁকি (শুধু সতর্কতা, সিদ্ধান্ত আপনার)')}</b>
+                  {warns.map((w) => (
+                    <div key={w.a + w.b} className={`ddi-row ${w.sev}`}>
+                      <span className="ddi-sev">{w.sev === 'major' ? L('Serious', 'গুরুতর') : L('Take care', 'সাবধান')}</span>
+                      <span><b>{w.a}</b> + <b>{w.b}</b>: {L(w.en, w.bn)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {override !== null && (
                 <div className="allergy">

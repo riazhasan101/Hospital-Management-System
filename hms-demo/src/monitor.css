@@ -1,0 +1,89 @@
+/* Waiting-room monitor (/monitor/<token>): the doctor on the left, the serial numbers on the right. Never names (IN-07). */
+.wr{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;color:var(--side-text);overflow:hidden;font-family:var(--font-body);
+  background:radial-gradient(70vw 60vh at 85% 10%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%),
+    radial-gradient(60vw 60vh at 0% 100%,color-mix(in srgb,var(--brand) 35%,transparent),transparent 70%),linear-gradient(160deg,var(--side-2),var(--side))}
+.wr-msg{align-items:center;justify-content:center;font-size:3vw;color:var(--side-soft)}
+.wr-top{display:flex;align-items:center;gap:2vw;padding:2.2vh 3vw;border-bottom:1px solid color-mix(in srgb,var(--side-text) 10%,transparent)}
+.wr-brand{display:flex;align-items:center;gap:.7vw;font-family:var(--font-display);font-weight:800;font-size:max(16px,1.6vw)}
+.wr-mark{display:grid;place-items:center;width:max(28px,2.4vw);height:max(28px,2.4vw);border-radius:22%;background:linear-gradient(135deg,var(--accent),var(--brand));color:var(--side)}
+.wr-place{flex:1;text-align:center;font-size:max(14px,1.5vw);font-weight:600;color:var(--side-soft)}
+.wr-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.wr-clock b{font-family:var(--font-display);font-size:max(18px,2.2vw);font-variant-numeric:tabular-nums}
+.wr-clock small{font-size:max(11px,.95vw);color:var(--side-soft)}
+
+.wr-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:3vw;padding:2.6vh 3vw}
+.wr-doc{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3vh 2vw;border-radius:28px;
+  background:color-mix(in srgb,var(--side-text) 5%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 12%,transparent);backdrop-filter:blur(10px)}
+.wr-photo{width:min(22vw,36vh);aspect-ratio:1;border-radius:50%;padding:.5vw;background:conic-gradient(from 200deg,var(--accent),var(--side-active),var(--brand),var(--accent));
+  box-shadow:0 2vh 6vh color-mix(in srgb,var(--side) 70%,transparent)}
+.wr-photo img,.wr-photo span{width:100%;height:100%;border-radius:50%;object-fit:cover;display:grid;place-items:center;border:.4vw solid var(--side)}
+.wr-photo span{background:linear-gradient(135deg,var(--brand),var(--side-2));color:var(--side-active);font-family:var(--font-display);font-weight:800;font-size:min(8vw,13vh)}
+.wr-doc h1{margin:3vh 0 0;font-family:var(--font-display);font-size:min(3.4vw,6vh);font-weight:800;line-height:1.1;color:var(--side-text)}
+.wr-deg{margin:1vh 0 0;font-size:min(1.3vw,2.3vh);color:var(--side-active);font-weight:600}
+.wr-spec{margin:.6vh 0 0;font-size:min(1.7vw,3vh);color:var(--side-text);opacity:.85}
+.wr-status{display:inline-flex;align-items:center;gap:.7vw;margin-top:3vh;padding:1vh 1.4vw;border-radius:999px;font-weight:700;font-size:min(1.4vw,2.6vh);
+  background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--side-active);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.wr-status i{width:.8vw;height:.8vw;min-width:9px;min-height:9px;border-radius:50%;background:var(--accent);animation:wr-blink 1.6s infinite}
+.wr-status.late{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+.wr-status.late i{background:var(--warn)}
+.wr-status.off,.wr-status.wait{background:color-mix(in srgb,var(--side-text) 8%,transparent);color:var(--side-soft);border-color:color-mix(in srgb,var(--side-text) 18%,transparent)}
+.wr-status.off i,.wr-status.wait i{background:var(--side-soft);animation:none}
+.wr-hours{margin:1.4vh 0 0;font-size:min(1.2vw,2.2vh);color:var(--side-soft)}
+@keyframes wr-blink{50%{opacity:.3}}
+
+.wr-queue{display:grid;grid-template-rows:auto auto auto;align-content:center;gap:2.4vh;min-width:0;min-height:0}
+.wr-lbl{display:block;font-size:min(1.5vw,2.8vh);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--side-soft)}
+.wr-now{position:relative;text-align:center;padding:2vh 2vw 2.4vh;border-radius:28px;overflow:hidden;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,transparent),color-mix(in srgb,var(--brand) 30%,transparent));
+  border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--side) 40%,transparent) inset,0 3vh 8vh color-mix(in srgb,var(--side) 60%,transparent)}
+.wr-big{font-family:var(--font-display);font-weight:800;font-size:min(15vw,25vh);line-height:1;color:var(--side-text);font-variant-numeric:tabular-nums;letter-spacing:-.03em;
+  text-shadow:0 0 5vh color-mix(in srgb,var(--accent) 70%,transparent),0 .5vh 0 color-mix(in srgb,var(--side) 60%,transparent);animation:wr-pop .9s cubic-bezier(.2,1.4,.4,1)}
+@keyframes wr-pop{0%{transform:scale(.6);opacity:0}60%{opacity:1}100%{transform:scale(1)}}
+.wr-hint{font-size:min(1.2vw,2.2vh);color:var(--side-soft)}
+.wr-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.2vw;margin-top:1.4vh}
+.wr-chips div{display:flex;flex-direction:column;align-items:center;gap:.4vh;padding:1.4vh 1vw;border-radius:20px;
+  background:color-mix(in srgb,var(--side-text) 6%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 14%,transparent)}
+.wr-chips b{font-family:var(--font-display);font-size:min(4.6vw,8vh);font-weight:800;line-height:1;color:var(--side-text);font-variant-numeric:tabular-nums}
+.wr-chips small{font-size:min(1.05vw,2vh);color:var(--side-soft);font-weight:600}
+.wr-chips div.first{background:color-mix(in srgb,var(--warn) 16%,transparent);border-color:color-mix(in srgb,var(--warn) 55%,transparent);animation:wr-glow 2s infinite}
+.wr-chips div.first b,.wr-chips div.first small{color:var(--warn)}
+@keyframes wr-glow{50%{box-shadow:0 0 3vh color-mix(in srgb,var(--warn) 35%,transparent)}}
+.wr-none{grid-column:1/-1;margin:0;padding:2vh;text-align:center;font-size:min(1.6vw,3vh);color:var(--side-soft)}
+.wr-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2vw}
+.wr-stats div{padding:1.2vh 1.4vw;border-radius:18px;background:color-mix(in srgb,var(--side) 45%,transparent);border:1px solid color-mix(in srgb,var(--side-text) 10%,transparent)}
+.wr-stats b{display:block;font-family:var(--font-display);font-size:min(2.6vw,4.6vh);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.wr-stats b small{font-size:.5em;color:var(--side-soft);font-weight:600}
+.wr-stats span{font-size:min(1.05vw,2vh);color:var(--side-soft)}
+
+.wr-foot{display:flex;align-items:center;gap:1.4vw;padding:1.8vh 3vw;background:color-mix(in srgb,var(--side) 60%,transparent);border-top:1px solid color-mix(in srgb,var(--side-text) 10%,transparent);font-size:max(13px,1.3vw)}
+.wr-tip-tag{flex:0 0 auto;padding:.5vh 1vw;border-radius:999px;background:var(--accent);color:var(--side);font-weight:800;font-size:.85em}
+.wr-tip{flex:1;min-width:0;animation:wr-in .6s ease}
+@keyframes wr-in{from{opacity:0;transform:translateY(8px)}}
+.wr-note{flex:0 0 auto;color:var(--side-soft);font-size:.8em}
+
+/* portrait screens and phones: stack, doctor on top in a row */
+@media (max-aspect-ratio:1/1),(max-width:760px){
+  .wr{position:relative;min-height:100vh;overflow:auto}
+  .wr-body{grid-template-columns:1fr;gap:2vh}
+  .wr-doc{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;text-align:left;gap:4px 16px;padding:16px}
+  .wr-photo{width:88px;padding:3px}
+  .wr-photo img,.wr-photo span{border-width:3px}
+  .wr-photo span{font-size:30px}
+  .wr-doc h1{margin:0;font-size:22px;flex:1 1 60%}
+  .wr-deg,.wr-spec,.wr-hours{font-size:14px;width:100%;margin:0}
+  .wr-status{font-size:14px;margin-top:6px;padding:6px 12px}
+  .wr-lbl{font-size:13px}
+  .wr-big{font-size:min(34vw,26vh)}
+  .wr-hint,.wr-chips small,.wr-stats span{font-size:12px}
+  .wr-chips{gap:8px}.wr-chips b{font-size:28px}
+  .wr-stats{gap:8px}.wr-stats b{font-size:24px}
+  .wr-place{display:none}
+  .wr-clock{margin-left:auto}
+  .wr-note{display:none}
+}
+@media (prefers-reduced-motion:reduce){.wr-big,.wr-tip,.wr-chips div.first,.wr-status i{animation:none}}
+.wr-logo{height:max(30px,2.8vw);max-width:12vw;object-fit:contain;border-radius:8px;background:var(--side-text);padding:3px 8px}
+.wr .monitor-exit{position:absolute;bottom:8px;right:8px;opacity:.12;display:flex;gap:6px;z-index:2}
+.wr .monitor-exit:hover,.wr .monitor-exit:focus-within{opacity:1}
+.wr .monitor-exit input{width:72px}
+.wr .monitor-exit input.bad{outline:2px solid var(--bad)}
