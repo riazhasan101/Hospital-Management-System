@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { A, useStore, useL, clock, TESTS, flagOf } from '../store.js';
-import { Page, Panel, Spark } from './ui.jsx';
+import { A, useStore, useL, clock, TESTS, refRange } from '../store.js';
+import { Page, Panel } from './ui.jsx';
 import { VitalsForm } from './Doctor.jsx';
+import { ResultTrend } from './ResultTrend.jsx';
+import HealthSummary from './HealthSummary.jsx';
+
+/** The doctor's one-screen history of the patient (prescriptions, reports, medicines, results out of range). */
+function Summary({ id }) {
+  const L = useL();
+  const [d, setD] = useState(null);
+  useEffect(() => { let on = true; setD(null); A.summary(id).then((r) => on && setD(r)); return () => { on = false; }; }, [id]);
+  return <Panel title={L('Health summary', 'স্বাস্থ্য সারাংশ')}>{d ? <HealthSummary data={d} /> : <p className="muted">{L('Loading…', 'লোড হচ্ছে…')}</p>}</Panel>;
+}
 
 const blank = { id: null, name: '', age: '', sex: 'm', mobile: '', address: '', blood: '', allergies: '', chronic: '', smsOptout: false };
 const day = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
@@ -14,19 +24,15 @@ function Trends({ id, sex }) {
   useEffect(() => { let on = true; setT(null); A.trends(id).then((r) => on && r && setT(r.tests)); return () => { on = false; }; }, [id]);
   const rows = Object.entries(t || {}).flatMap(([code, pts]) => {
     const test = TESTS[code]; if (!test) return [];
-    return test.params.filter((p) => p.type !== 'text').map((p) => ({ code, p, vals: pts.map((x) => x.val[p.k]).filter((v) => v !== undefined && v !== '') }))
-      .filter((r) => r.vals.length >= 2);
+    return test.params.filter((p) => p.type !== 'text').map((p) => ({ code, p, pts: pts.filter((x) => x.val[p.k] !== undefined && x.val[p.k] !== '').map((x) => ({ at: x.at, v: Number(x.val[p.k]) })).filter((x) => Number.isFinite(x.v)) }))
+      .filter((r) => r.pts.length >= 2);
   });
   if (!rows.length) return null;
   return (
     <Panel title={L('Result trends', 'রেজাল্ট ট্রেন্ড')}>
-      <table style={{ minWidth: 0 }}><tbody>
-        {rows.map((r) => (
-          <tr key={`${r.code}-${r.p.k}`}><td>{r.p.name}<div className="muted" style={{ fontSize: 11.5 }}>{r.code}</div></td>
-            <td className="mono">{r.vals.slice(-4).join(' → ')} <span className="muted">{r.p.unit}</span></td>
-            <td><Spark values={r.vals.map(Number)} bad={!!flagOf(r.p, r.vals[r.vals.length - 1], sex)} /></td></tr>
-        ))}
-      </tbody></table>
+      <div className="rt-grid" style={{ marginTop: 0 }}>
+        {rows.map((r) => <ResultTrend key={`${r.code}-${r.p.k}`} name={`${r.p.name} · ${r.code}`} unit={r.p.unit} points={r.pts} refRange={refRange(r.p, sex)} />)}
+      </div>
     </Panel>
   );
 }
@@ -196,6 +202,7 @@ export default function Patients() {
                 </Panel>
               )}
 
+              {["admin", "doc"].includes(s.role) && <Summary id={p.id} />}
               {["admin", "doc"].includes(s.role) && <Trends id={p.id} sex={p.sex} />}
               {rec.documents && <Documents id={p.id} list={rec.documents} reload={() => open(p.id)} />}
 

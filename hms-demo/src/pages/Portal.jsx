@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { A, useStore, useL, HOSPITAL } from '../store.js';
 import Icon from '../icons.jsx';
 import ReportSheet from './ReportSheet.jsx';
+import { ReportTrends } from './ResultTrend.jsx';
 
 function Top({ hospital }) {
   const s = useStore();
@@ -72,6 +73,7 @@ export function PortalReport() {
         <button className="btn o lg" onClick={() => window.print()}>{L('Print', 'প্রিন্ট')}</button>
       </div>
       <ReportSheet r={d.report} qr={d.qr} />
+      <ReportTrends trend={d.trend} />
     </div>
   );
 }

@@ -30,6 +30,7 @@ import RxPrint from './pages/RxPrint.jsx';
 import AdmissionPrint from './pages/AdmissionPrint.jsx';
 import Mis from './pages/Mis.jsx';
 import { PortalFind, PortalReport } from './pages/Portal.jsx';
+import HomeVisits, { HomeBook } from './pages/HomeCollection.jsx';
 import Analytics from './pages/Analytics.jsx';
 import Workflow from './pages/Workflow.jsx';
 import ModulePreview from './pages/ModulePreview.jsx';
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="/monitor/:id" element={<Monitor />} />
         <Route path="/reports" element={<PortalFind />} />
         <Route path="/r/:token" element={<PortalReport />} />
+        <Route path="/home-collection" element={<HomeBook />} />
         <Route path="/report/:id" element={<RequireAuth><ReportPrint /></RequireAuth>} />
         <Route path="/receipt/:id" element={<RequireAuth><ReceiptPrint /></RequireAuth>} />
         <Route path="/labels/:id" element={<RequireAuth><Labels /></RequireAuth>} />
@@ -57,6 +59,7 @@ export default function App() {
           <Route path="monitors" element={<Monitors />} />
           <Route path="tests" element={<TestBilling />} />
           <Route path="samples" element={<Samples />} />
+          <Route path="home" element={<HomeVisits />} />
           <Route path="laboratory" element={<Laboratory />} />
           <Route path="reports" element={<Reports />} />
           <Route path="doctor" element={<Doctor />} />

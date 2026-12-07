@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 
 const PREFS = 'nirog-prefs';
-const EMPTY = { doctors: [], log: [], inv: [], dx: [], med: [], beds: [], prio: [], aud: [], rec: [], users: [], me: {}, tests: {}, served: 0, phSales: 0, kpi: { today: 0, due: 0 }, channel: 'App', shift: { expected: 0, since: 0 }, collections: [], closes: [], consults: {}, stock: [], stockUse: [], analyserQ: [], analysers: [], rxq: [], followups: [], today: '', admissions: [], ot: [], discharged: [], sms: { enabled: false, url: '', method: 'GET', hasKey: false, okText: '', lang: 'bn', kinds: [], log: [] } };
+const EMPTY = { doctors: [], log: [], inv: [], dx: [], med: [], beds: [], prio: [], aud: [], rec: [], alerts: [], home: [], meVideo: {}, users: [], me: {}, tests: {}, served: 0, phSales: 0, kpi: { today: 0, due: 0 }, channel: 'App', shift: { expected: 0, since: 0 }, collections: [], closes: [], consults: {}, stock: [], stockUse: [], analyserQ: [], analysers: [], rxq: [], followups: [], today: '', admissions: [], ot: [], discharged: [], sms: { enabled: false, url: '', method: 'GET', hasKey: false, okText: '', lang: 'bn', kinds: [], log: [] } };
 
 let prefs = { lang: 'bn', big: false, thermal: false, rail: false, theme: typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };
 try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { /* first run */ }
@@ -140,8 +140,9 @@ export const A = {
   channel: (v) => act('channel', { v }),
   next: (doc) => act('next', { doc }),
   late: (doc, minutes) => act('late', { doc, minutes }),
-  book: (doc, name, mobile = '') => act('book', { doc, name, mobile }),
-  bookSelf: (doc) => act('bookSelf', { doc }),
+  book: (doc, name, mobile = '', video = false) => act('book', { doc, name, mobile, video }),
+  bookSelf: (doc, video = false) => act('bookSelf', { doc, video }),
+  videoSettings: (on, base) => act('videoSettings', { on, base }),
   requestPriority: (doc, name, why) => act('requestPriority', { doc, name, why }),
   approvePriority: (id, ok, pin) => act('approvePriority', { id, ok, pin }),
   orderTest: (doc, code) => act('orderTest', { doc, code }),
@@ -191,12 +192,21 @@ export const A = {
   reportQr: async (id) => (await api(`/report/${encodeURIComponent(id)}/qr`)).data,
   // patient report portal: no sign-in, so no session handling here
   async publicFind(id, mobile) { const { res, data } = await api('/public/report/find', { id, mobile }); return res.ok ? data : { error: data.error || ['Could not reach the server', 'সার্ভারে সংযোগ হচ্ছে না'] }; },
+  async publicTests() { const { res, data } = await api('/public/tests'); return res.ok ? data : null; },
+  async publicHome(b) { const { res, data } = await api('/public/home', b); return res.ok ? data : { error: data.error || ['Could not reach the server', 'সার্ভারে সংযোগ হচ্ছে না'] }; },
   async publicReport(token) { const { res, data } = await api('/public/report/' + encodeURIComponent(token)); return res.ok ? data : { error: data.error || ['Could not reach the server', 'সার্ভারে সংযোগ হচ্ছে না'] }; },
   pay: (id, amount) => act('pay', amount == null ? { id } : { id, amount }),
   dxCreate: (o) => act('dxCreate', o),
   dxSample: (id, bc, st) => act('dxSample', { id, bc, st }),
   dxResult: (id, bc, val) => act('dxResult', { id, bc, val }),
-  dxVerify: (id, bc) => act('dxVerify', { id, bc }),
+  dxVerify: (id, bc, extra = {}) => act('dxVerify', { id, bc, ...extra }),
+  dxCheck: (id, bc) => get(`/dxcheck/${encodeURIComponent(id)}/${encodeURIComponent(bc)}`),
+  summary: (pid) => get('/summary/' + pid),
+  mySummary: () => get('/my/summary'),
+  homeVisit: (o) => act('homeVisit', o),
+  homeFee: (fee) => act('homeFee', { fee }),
+  dailySettings: (o) => act('dailySettings', o),
+  dailySend: () => act('dailySend'),
   dxDeliver: (id, to, reason) => act('dxDeliver', { id, to, reason }),
   dxPrinted: (id) => act('dxPrinted', { id }),
   dxCancel: (id, reason) => act('dxCancel', { id, reason }),

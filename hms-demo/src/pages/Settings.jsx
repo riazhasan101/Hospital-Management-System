@@ -6,7 +6,7 @@ import { Page, Panel } from './ui.jsx';
  * Admin panel: the centre's own master data. The server allows these actions to the admin role only
  * and writes each change to the audit log. Nothing that has history is deleted — it is switched off.
  */
-const TABS = [['hospital', ['Hospital', 'হাসপাতাল']], ['doctors', ['Doctors', 'ডাক্তার']], ['tests', ['Test catalogue', 'টেস্ট ক্যাটালগ']], ['meds', ['Medicines', 'ওষুধ']], ['beds', ['Beds', 'বেড']], ['stock', ['Reagents & stock', 'রিএজেন্ট ও স্টক']], ['analyser', ['Analysers', 'অ্যানালাইজার']], ['sms', ['SMS', 'SMS']]];
+const TABS = [['hospital', ['Hospital', 'হাসপাতাল']], ['doctors', ['Doctors', 'ডাক্তার']], ['tests', ['Test catalogue', 'টেস্ট ক্যাটালগ']], ['meds', ['Medicines', 'ওষুধ']], ['beds', ['Beds', 'বেড']], ['stock', ['Reagents & stock', 'রিএজেন্ট ও স্টক']], ['analyser', ['Analysers', 'অ্যানালাইজার']], ['sms', ['SMS', 'SMS']], ['smart', ['Smart features', 'স্মার্ট ফিচার']]];
 
 function Field({ label, sm, children }) {
   return <label className={`field${sm ? ' sm' : ''}`}>{label}{children}</label>;
@@ -134,12 +134,12 @@ function DoctorsTab() {
   );
 }
 
-const noParam = { k: '', name: '', type: 'num', unit: '', loM: '', hiM: '', loF: '', hiF: '', def: '', calc: '' };
+const noParam = { k: '', name: '', type: 'num', unit: '', loM: '', hiM: '', loF: '', hiF: '', critLo: '', critHi: '', def: '', calc: '' };
 const noTest = { isNew: true, code: '', name: '', dept: '', price: '', sample: '', active: true, params: [{ ...noParam }] };
 const fromCatalogue = (code, t) => ({
   isNew: false, code, name: t.name, dept: t.dept, price: t.price, sample: t.sample, active: t.active,
   params: t.params.map((p) => (p.type === 'text' ? { ...noParam, k: p.k, name: p.name, type: 'text', def: p.def }
-    : { ...noParam, k: p.k, name: p.name, unit: p.unit, loM: p.ref.m[0], hiM: p.ref.m[1], loF: p.ref.f[0], hiF: p.ref.f[1], calc: p.calc || '' })),
+    : { ...noParam, k: p.k, name: p.name, unit: p.unit, loM: p.ref.m[0], hiM: p.ref.m[1], loF: p.ref.f[0], hiF: p.ref.f[1], critLo: p.crit?.[0] ?? '', critHi: p.crit?.[1] ?? '', calc: p.calc || '' })),
 });
 function TestsTab() {
   const s = useStore();
@@ -164,19 +164,19 @@ function TestsTab() {
         </div>
         <h2 style={{ fontSize: 13, fontFamily: 'var(--font-body)', fontWeight: 600, margin: '18px 0 6px' }}>{L('Parameters', 'প্যারামিটার')}</h2>
         <div className="scroll-x">
-          <table className="param-table" style={{ minWidth: 760 }}>
-            <thead><tr><th>{L('Name', 'নাম')}</th><th>{L('Type', 'ধরন')}</th><th>{L('Unit', 'ইউনিট')}</th><th>{L('Male low', 'পুরুষ নিম্ন')}</th><th>{L('Male high', 'পুরুষ উচ্চ')}</th><th>{L('Female low', 'নারী নিম্ন')}</th><th>{L('Female high', 'নারী উচ্চ')}</th><th>{L('Calculated', 'ক্যালকুলেটেড')}</th><th /></tr></thead>
+          <table className="param-table" style={{ minWidth: 920 }}>
+            <thead><tr><th>{L('Name', 'নাম')}</th><th>{L('Type', 'ধরন')}</th><th>{L('Unit', 'ইউনিট')}</th><th>{L('Male low', 'পুরুষ নিম্ন')}</th><th>{L('Male high', 'পুরুষ উচ্চ')}</th><th>{L('Female low', 'নারী নিম্ন')}</th><th>{L('Female high', 'নারী উচ্চ')}</th><th className="crit-th">{L('Critical below', 'ক্রিটিক্যাল এর নিচে')}</th><th className="crit-th">{L('Critical above', 'ক্রিটিক্যাল এর উপরে')}</th><th>{L('Calculated', 'ক্যালকুলেটেড')}</th><th /></tr></thead>
             <tbody>
               {f.params.map((p, i) => (
                 <tr key={i}>
                   <td style={{ minWidth: 150 }}><input value={p.name} onChange={(e) => setP(i, 'name', e.target.value)} /></td>
                   <td><select value={p.type} onChange={(e) => setP(i, 'type', e.target.value)}><option value="num">{L('Number', 'সংখ্যা')}</option><option value="text">{L('Text', 'লেখা')}</option></select></td>
                   {p.type === 'text' ? (
-                    <td colSpan="6"><input value={p.def} onChange={(e) => setP(i, 'def', e.target.value)} placeholder={L('Default text for a normal result', 'নরমাল রেজাল্টের ডিফল্ট লেখা')} /></td>
+                    <td colSpan="8"><input value={p.def} onChange={(e) => setP(i, 'def', e.target.value)} placeholder={L('Default text for a normal result', 'নরমাল রেজাল্টের ডিফল্ট লেখা')} /></td>
                   ) : (
                     <>
                       <td><input value={p.unit} onChange={(e) => setP(i, 'unit', e.target.value)} /></td>
-                      {['loM', 'hiM', 'loF', 'hiF'].map((k) => <td key={k}><input type="number" step="any" value={p[k]} onChange={(e) => setP(i, k, e.target.value)} placeholder={k.endsWith('F') ? L('same', 'একই') : ''} /></td>)}
+                      {['loM', 'hiM', 'loF', 'hiF', 'critLo', 'critHi'].map((k) => <td key={k}><input type="number" step="any" value={p[k]} onChange={(e) => setP(i, k, e.target.value)} placeholder={k.endsWith('F') ? L('same', 'একই') : k.startsWith('crit') ? '—' : ''} /></td>)}
                       <td><select value={p.calc} onChange={(e) => setP(i, 'calc', e.target.value)}><option value="">—</option><option value="ldl">LDL = TC − HDL − TG/5</option></select></td>
                     </>
                   )}
@@ -192,7 +192,7 @@ function TestsTab() {
           <button className="btn g" onClick={save}>{L('Save test', 'টেস্ট সেভ')}</button>
           <button className="btn o" onClick={() => setF(null)}>{L('Cancel', 'বাতিল')}</button>
         </div>
-        <p className="note">{L('Changes apply to new invoices only. Receipts and reports already made keep the price and the reference ranges they were made with. Leave the female range empty to use the male range for both.', 'পরিবর্তন শুধু নতুন ইনভয়েসে প্রযোজ্য। আগের রিসিট ও রিপোর্টে তখনকার দাম ও রেফারেন্স রেঞ্জই থাকে। নারী রেঞ্জ ফাঁকা রাখলে পুরুষ রেঞ্জই দুজনের জন্য ধরা হবে।')}</p>
+        <p className="note">{L('Changes apply to new invoices only. Receipts and reports already made keep the price and the reference ranges they were made with. Leave the female range empty to use the male range for both. A result beyond a critical limit is flagged, and the consultant must write whom they told before releasing it.', 'পরিবর্তন শুধু নতুন ইনভয়েসে প্রযোজ্য। আগের রিসিট ও রিপোর্টে তখনকার দাম ও রেফারেন্স রেঞ্জই থাকে। নারী রেঞ্জ ফাঁকা রাখলে পুরুষ রেঞ্জই দুজনের জন্য ধরা হবে। ক্রিটিক্যাল সীমার বাইরের রেজাল্ট লাল হয়ে দেখায়, আর রিলিজের আগে কনসালট্যান্টকে লিখতে হয় কাকে জানিয়েছেন।')}</p>
       </Panel>
     );
   }
@@ -221,28 +221,33 @@ function AnalyserTab() {
   const s = useStore();
   const L = useL();
   const [name, setName] = useState('');
+  const [auto, setAuto] = useState(false);
   const origin = window.location.origin;
   return (
     <div className="stack">
       <Panel title={L('New analyser', 'নতুন অ্যানালাইজার')}>
         <div className="form-row">
           <Field label={L('Machine name', 'মেশিনের নাম')}><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sysmex XN-1000" /></Field>
-          <button className="btn g" style={{ alignSelf: 'flex-end' }} disabled={!name.trim()} onClick={async () => { if (await A.analyserSave({ name })) setName(''); }}>{L('Add', 'যোগ')}</button>
+          <label style={{ fontSize: 13, alignSelf: 'flex-end', paddingBottom: 8 }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {L('Take results in automatically', 'রেজাল্ট নিজে থেকে নেবে')}</label>
+          <button className="btn g" style={{ alignSelf: 'flex-end' }} disabled={!name.trim()} onClick={async () => { if (await A.analyserSave({ name, auto })) setName(''); }}>{L('Add', 'যোগ')}</button>
         </div>
       </Panel>
       <Panel>
         {s.analysers.map((a) => (
           <div key={a.id} style={{ borderTop: '1px solid var(--line)', padding: '10px 0' }}>
             <div className="form-row" style={{ justifyContent: 'space-between' }}>
-              <b>{a.n} {!a.active && <span className="badge">{L('off', 'বন্ধ')}</span>}</b>
-              <button className="btn o" onClick={() => A.analyserSave({ id: a.id, name: a.n, active: !a.active })}>{a.active ? L('Switch off', 'বন্ধ করুন') : L('Switch on', 'চালু করুন')}</button>
+              <b>{a.n} {!a.active && <span className="badge">{L('off', 'বন্ধ')}</span>} {a.auto && <span className="badge ok">{L('automatic', 'অটোমেটিক')}</span>}</b>
+              <div className="form-row">
+                <label style={{ fontSize: 13 }}><input type="checkbox" checked={a.auto} onChange={(e) => A.analyserSave({ id: a.id, name: a.n, active: a.active, auto: e.target.checked })} /> {L('Automatic take-in', 'অটোমেটিক নেওয়া')}</label>
+                <button className="btn o" onClick={() => A.analyserSave({ id: a.id, name: a.n, active: !a.active, auto: a.auto })}>{a.active ? L('Switch off', 'বন্ধ করুন') : L('Switch on', 'চালু করুন')}</button>
+              </div>
             </div>
             <code style={{ display: 'block', wordBreak: 'break-all', fontSize: 12.5, marginTop: 6 }}>{origin}/api/analyser/{a.token}</code>
             <p className="note">{a.last ? `${L('Last message', 'শেষ বার্তা')}: ${new Date(a.last).toLocaleString('en-GB')}` : L('Nothing received yet.', 'এখনো কিছু আসেনি।')}</p>
           </div>
         ))}
         {!s.analysers.length && <p className="muted" style={{ fontSize: 13.5 }}>{L('No analysers yet.', 'এখনো কোনো অ্যানালাইজার নেই।')}</p>}
-        <p className="note">{L('The machine\u2019s sample ID must be the tube barcode. Result codes (for example hb, wbc) must match the parameter codes of the test in the catalogue. JSON {"barcode": "...", "results": {"hb": "12.3"}} or ASTM text are accepted. See docs/ANALYSER.md for the bridge script.', 'মেশিনের স্যাম্পল আইডি টিউবের বারকোড হতে হবে। রেজাল্ট কোড (যেমন hb, wbc) ক্যাটালগের প্যারামিটার কোডের সাথে মিলতে হবে। JSON বা ASTM টেক্সট নেওয়া হয়। ব্রিজ স্ক্রিপ্টের জন্য docs/ANALYSER.md দেখুন।')}</p>
+        <p className="note">{L('The machine\u2019s sample ID must be the tube barcode. Result codes (for example hb, wbc) must match the parameter codes of the test in the catalogue. JSON {"barcode": "...", "results": {"hb": "12.3"}} or ASTM text are accepted. See docs/ANALYSER.md for the bridge script. Automatic: results that match a collected sample go straight into result entry; a consultant still verifies every report.', 'মেশিনের স্যাম্পল আইডি টিউবের বারকোড হতে হবে। রেজাল্ট কোড (যেমন hb, wbc) ক্যাটালগের প্যারামিটার কোডের সাথে মিলতে হবে। JSON বা ASTM টেক্সট নেওয়া হয়। ব্রিজ স্ক্রিপ্টের জন্য docs/ANALYSER.md দেখুন। অটোমেটিক: সংগ্রহ করা স্যাম্পলের সাথে মিললে রেজাল্ট সরাসরি এন্ট্রিতে বসে যায়; প্রতিটি রিপোর্ট তবুও কনসালট্যান্ট ভেরিফাই করেন।')}</p>
       </Panel>
     </div>
   );
@@ -406,7 +411,7 @@ function BedsTab() {
   );
 }
 
-const KINDS = { serial: ['Serial booked', 'সিরিয়াল বুক'], ahead3: ['3 patients ahead', 'আগে ৩ জন'], late: ['Doctor late', 'ডাক্তার দেরি'], report: ['Report ready', 'রিপোর্ট রেডি'], followup: ['Follow-up tomorrow', 'আগামীকাল ফলো-আপ'] };
+const KINDS = { serial: ['Serial booked', 'সিরিয়াল বুক'], ahead3: ['3 patients ahead', 'আগে ৩ জন'], late: ['Doctor late', 'ডাক্তার দেরি'], report: ['Report ready (with link)', 'রিপোর্ট রেডি (লিংকসহ)'], followup: ['Follow-up tomorrow', 'আগামীকাল ফলো-আপ'], home: ['Home collection', 'হোম কালেকশন'], video: ['Video call link', 'ভিডিও কলের লিংক'] };
 const SMS_ST = { sent: 'ok', queued: 'warn', failed: 'bad', off: 'off' };
 function SmsTab() {
   const s = useStore();
@@ -451,6 +456,48 @@ function SmsTab() {
   );
 }
 
+/** Owner's end-of-day SMS, video consultation and the home-collection fee. */
+function SmartTab() {
+  const s = useStore();
+  const L = useL();
+  const dl = s.daily || { on: false, mobile: '', hour: 22, preview: { en: '', bn: '' } };
+  const [f, setF] = useState({ on: dl.on, mobile: dl.mobile, hour: dl.hour });
+  const [v, setV] = useState({ on: s.video?.on ?? true, base: s.video?.base || '' });
+  const [fee, setFee] = useState(s.homeFee ?? 0);
+  return (
+    <div className="stack">
+      <Panel title={L("Owner's end-of-day SMS", 'মালিকের দিনশেষের SMS')}>
+        <div className="form-row"><label style={{ fontSize: 13.5 }}><input type="checkbox" checked={f.on} onChange={(e) => setF({ ...f, on: e.target.checked })} /> {L('Send the day\u2019s summary every evening', 'প্রতি রাতে দিনের সারাংশ পাঠান')}</label></div>
+        <div className="form-row">
+          <Field label={L('Owner mobile (up to 3, with commas)', 'মালিকের মোবাইল (কমা দিয়ে সর্বোচ্চ ৩টি)')}><input value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} placeholder="01711000000" inputMode="tel" /></Field>
+          <Field sm label={L('At', 'সময়')}><select value={f.hour} onChange={(e) => setF({ ...f, hour: +e.target.value })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></Field>
+          <button className="btn g" style={{ alignSelf: 'flex-end' }} onClick={async () => { if (await A.dailySettings(f)) A.say('Saved', 'সেভ হয়েছে', true); }}>{L('Save', 'সেভ')}</button>
+          <button className="btn o" style={{ alignSelf: 'flex-end' }} disabled={!dl.mobile} onClick={async () => { if (await A.dailySend()) A.say('Queued: see the SMS list', 'পাঠানো হয়েছে: SMS তালিকা দেখুন', true); }}>{L('Send now', 'এখনই পাঠান')}</button>
+        </div>
+        <div className="sms-preview"><small>{L("Today's message so far", 'আজকের বার্তা (এখন পর্যন্ত)')}</small>{L(dl.preview.en, dl.preview.bn)}</div>
+        <p className="note">{dl.last ? `${L('Last sent', 'শেষ পাঠানো')}: ${dl.last}. ` : ''}{L('Money and counts only, no patient names. It goes through the SMS gateway (SMS tab).', 'শুধু টাকা আর সংখ্যা, কোনো রোগীর নাম নয়। SMS গেটওয়ে দিয়ে যায় (SMS ট্যাব)।')}</p>
+      </Panel>
+
+      <Panel title={L('Video consultation', 'ভিডিও কনসালটেশন')}>
+        <div className="form-row"><label style={{ fontSize: 13.5 }}><input type="checkbox" checked={v.on} onChange={(e) => setV({ ...v, on: e.target.checked })} /> {L('Patients may book a video consultation', 'রোগী ভিডিও কনসালটেশন বুক করতে পারবেন')}</label></div>
+        <div className="form-row">
+          <Field label={L('Video server (empty = meet.jit.si)', 'ভিডিও সার্ভার (ফাঁকা = meet.jit.si)')}><input value={v.base} onChange={(e) => setV({ ...v, base: e.target.value })} placeholder="https://meet.jit.si" /></Field>
+          <button className="btn g" style={{ alignSelf: 'flex-end' }} onClick={async () => { if (await A.videoSettings(v.on, v.base)) A.say('Saved', 'সেভ হয়েছে', true); }}>{L('Save', 'সেভ')}</button>
+        </div>
+        <p className="note">{L('Each video serial gets its own private room link, sent to the patient by SMS and shown in the patient app. The doctor opens it with "Start video call" on the Doctor screen. meet.jit.si is a free outside service; it asks the first person in a room (the doctor) to sign in with Google or GitHub. A self-hosted Jitsi server avoids that.', 'প্রতিটি ভিডিও সিরিয়ালের আলাদা প্রাইভেট রুম লিংক হয়, যা রোগীকে SMS-এ ও রোগী অ্যাপে দেওয়া হয়। ডাক্তার Doctor স্ক্রিনে "ভিডিও কল শুরু" চেপে খোলেন। meet.jit.si একটি ফ্রি বাইরের সার্ভিস; রুমে প্রথম ঢোকা মানুষকে (ডাক্তার) Google বা GitHub দিয়ে সাইন ইন করতে বলে। নিজের Jitsi সার্ভার থাকলে সেটা লাগে না।')}</p>
+      </Panel>
+
+      <Panel title={L('Home sample collection', 'হোম স্যাম্পল কালেকশন')}>
+        <div className="form-row">
+          <Field sm label={L('Visit fee (৳)', 'ভিজিট ফি (৳)')}><input type="number" min="0" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
+          <button className="btn g" style={{ alignSelf: 'flex-end' }} onClick={async () => { if (await A.homeFee(+fee || 0)) A.say('Saved', 'সেভ হয়েছে', true); }}>{L('Save', 'সেভ')}</button>
+        </div>
+        <p className="note">{L('Patients book on the public page', 'রোগীরা পাবলিক পেজে বুক করেন')}: <a href="/home-collection" target="_blank" rel="noreferrer">{window.location.origin}/home-collection</a>. {L('Bookings appear under Diagnostics → Home collection.', 'বুকিং দেখা যায় ডায়াগনস্টিক → হোম কালেকশন-এ।')}</p>
+      </Panel>
+    </div>
+  );
+}
+
 export default function Settings() {
   const L = useL();
   const [tab, setTab] = useState('hospital');
@@ -465,6 +512,7 @@ export default function Settings() {
       {tab === 'stock' && <StockTab />}
       {tab === 'analyser' && <AnalyserTab />}
       {tab === 'sms' && <SmsTab />}
+      {tab === 'smart' && <SmartTab />}
     </Page>
   );
 }

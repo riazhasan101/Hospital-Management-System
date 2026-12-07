@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { A, useStore, useL, eta, clock, HOSPITAL } from '../store.js';
 import { Panel, LogList } from './ui.jsx';
+import HealthSummary from './HealthSummary.jsx';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -9,6 +10,9 @@ export default function Patient() {
   const s = useStore();
   const L = useL();
   const [di, setDi] = useState(0);
+  const [sum, setSum] = useState(null);
+  const recCount = s.rec.length;
+  useEffect(() => { let on = true; A.mySummary().then((x) => on && setSum(x)); return () => { on = false; }; }, [recCount]);
   const doctors = s.doctors.filter((x) => x.active);
   const d = doctors[di];
   const my = d && s.me[d.id];
@@ -45,7 +49,11 @@ export default function Patient() {
       {!my ? (
         <Panel title={`${d.n} – ${L('no serial yet', 'সিরিয়াল নেই')}`}>
           <p className="muted" style={{ fontSize: 13.5, marginBottom: 12 }}>{L(`Now serving ${d.c} · total ${d.l}`, `এখন চলছে ${L.n(d.c)} · মোট ${L.n(d.l)}`)}</p>
-          <button className="btn" onClick={() => A.bookSelf(d.id)}>{L('Book a serial online', 'অনলাইনে সিরিয়াল বুক করুন')}</button>
+          <div className="form-row">
+            <button className="btn" onClick={() => A.bookSelf(d.id)}>{L('Book a serial online', 'অনলাইনে সিরিয়াল বুক করুন')}</button>
+            {s.videoOn && <button className="btn o" onClick={() => A.bookSelf(d.id, true)}>🎥 {L('Book a video consultation', 'ভিডিও কনসালটেশন বুক করুন')}</button>}
+          </div>
+          {s.videoOn && <p className="note">{L('Video: you get a private link by SMS and here; join it when your serial comes up.', 'ভিডিও: SMS-এ ও এখানে একটি প্রাইভেট লিংক পাবেন; সিরিয়াল এলে লিংকে যোগ দিন।')}</p>}
         </Panel>
       ) : (
         <>
@@ -59,6 +67,12 @@ export default function Patient() {
             <div className="lbl disp-row"><span>{L('Your position', 'আপনার অবস্থান')}</span><span>{L(`${e.ahead} ahead`, `${L.n(e.ahead)} জন আগে`)}</span></div>
             <div className={`pill ${cls}`}>{status}</div>
           </div>
+          {s.meVideo[d.id] && (
+            <div className={`video-card${d.c >= my ? ' now' : ''}`}>
+              <p>🎥 <b>{L('Video consultation', 'ভিডিও কনসালটেশন')}</b><br />{d.c >= my ? L('The doctor is ready: join now.', 'ডাক্তার প্রস্তুত: এখনই যোগ দিন।') : L('Join the link when your serial comes up.', 'সিরিয়াল এলে লিংকে যোগ দিন।')}</p>
+              <a className="btn" href={s.meVideo[d.id]} target="_blank" rel="noreferrer">{L('Join video call', 'ভিডিও কলে যোগ দিন')}</a>
+            </div>
+          )}
           <div className="kpi-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <div className="kpi"><span>{L('Ahead of you', 'আপনার আগে')}</span><b>{L.n(e.ahead)}</b></div>
             <div className="kpi"><span>{L('Estimated time', 'আনুমানিক সময়')}</span><b>{clock(e.at, L)}</b><em>{L(`about ${e.mins} more minutes`, `আরও প্রায় ${L.n(e.mins)} মিনিট`)}</em></div>
@@ -72,6 +86,12 @@ export default function Patient() {
           <div className="log-list">{s.rec.slice(0, 5).map((x, i) => <div key={i}><b>{L.p(x.d)}</b> · {L.p(x.t)}</div>)}</div>
         </Panel>
       </div>
+
+      {sum && (
+        <Panel title={L('🩺 My health summary', '🩺 আমার স্বাস্থ্য সারাংশ')}>
+          <HealthSummary data={sum} who="patient" />
+        </Panel>
+      )}
 
       <div className="form-row" style={{ marginTop: 16 }}>
         <button className="btn w" onClick={() => A.ambulance()}>🚑 {L('Call ambulance', 'অ্যাম্বুলেন্স কল')}</button>

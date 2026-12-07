@@ -6,6 +6,7 @@ import RxMaker, { noRx } from './RxMaker.jsx';
 import { RxSheet } from './RxSheet.jsx';
 import { applySpeech, useSpeech, SECTIONS } from '../voice.js';
 import Icon from '../icons.jsx';
+import HealthSummary from './HealthSummary.jsx';
 
 export { DOSES, WHEN } from './RxSheet.jsx';
 const blank = { complaint: '', exam: '', diagnosis: '', advice: '', invest: '', rx: [{ ...noRx }], followupDays: 0 };
@@ -51,6 +52,10 @@ export default function Doctor() {
   const [vlang, setVlang] = useState(L.lang);
   const [heard, setHeard] = useState([]);
   const [warns, setWarns] = useState([]);
+  const [showSum, setShowSum] = useState(true);
+  const [sum, setSum] = useState(null);
+  const pid = cur?.patient?.id;
+  useEffect(() => { let on = true; setSum(null); if (pid && showSum) A.summary(pid).then((x) => on && setSum(x)); return () => { on = false; }; }, [pid, showSum]);
 
   useEffect(() => { setF(fromConsult(c)); setDirty(false); setAmend(null); setOverride(null); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const final = c?.status === 'final';
@@ -125,13 +130,22 @@ export default function Doctor() {
                 <Link to="/app/patients" style={{ color: 'var(--signal-dim)', fontSize: 12.5 }}>{L('Full record →', 'পুরো রেকর্ড →')}</Link>
               </div>
             ) : <span className="muted">{L('No patient in the chamber. Call the next one.', 'চেম্বারে কোনো রোগী নেই। পরের রোগীকে ডাকুন।')}</span>}
+            {d.curVideo && <a className="btn" href={d.curVideo} target="_blank" rel="noreferrer">🎥 {L('Start video call', 'ভিডিও কল শুরু')}</a>}
+            {p && <button className="btn o" onClick={() => setShowSum(!showSum)} aria-pressed={showSum}>🩺 {L('Health summary', 'স্বাস্থ্য সারাংশ')}</button>}
             <Link className="btn o" to="/rx/sample">{L('Sample prescription', 'নমুনা প্রেসক্রিপশন')}</Link>
             <button className="btn g" onClick={async () => { if (dirty) await saveDraft(); A.next(d.id); }}>{L('Next patient', 'পরের রোগী')} ▶</button>
           </div>
           {p?.allergies && <div className="allergy">⚠ {L('Allergy', 'অ্যালার্জি')}: {p.allergies}</div>}
           {p && <p style={{ fontSize: 13.5, marginTop: 8 }}>{p.chronic && <><b>{L('Chronic', 'দীর্ঘমেয়াদি')}:</b> {p.chronic} · </>}<VitalsLine v={cur.vitals} /></p>}
           {p && <div style={{ marginTop: 10 }}><VitalsForm patient={p.id} /></div>}
+          {d.videoNos?.length > 0 && <p className="note">🎥 {L('Video serials today', 'আজকের ভিডিও সিরিয়াল')}: {d.videoNos.map((n) => L.n(n)).join(', ')}</p>}
         </Panel>
+
+        {p && showSum && (
+          <Panel title={L('Health summary: everything on record', 'স্বাস্থ্য সারাংশ: রেকর্ডের সবকিছু')} right={<button className="btn o" onClick={() => setShowSum(false)}>{L('Hide', 'লুকান')}</button>}>
+            {sum ? <HealthSummary data={sum} /> : <p className="muted">{L('Loading…', 'লোড হচ্ছে…')}</p>}
+          </Panel>
+        )}
 
         {p && (
           <div className="rx-layout">

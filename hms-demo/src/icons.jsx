@@ -28,6 +28,8 @@ const P = {
   logout: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3',
+  home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',
+  video: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',
   text: 'M5 7V5h14v2M12 5v14M9 19h6',
 };
 export default function Icon({ name }) {

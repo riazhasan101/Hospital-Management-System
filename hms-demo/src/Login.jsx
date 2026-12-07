@@ -71,6 +71,7 @@ export default function Login() {
             <span>{L('Patients (no password needed)', 'রোগী (পাসওয়ার্ড লাগবে না)')}</span>
             <div>
               <Link to="/reports">{L('Download your report', 'রিপোর্ট ডাউনলোড করুন')}</Link>
+              <Link to="/home-collection">{L('Book home sample collection', 'হোম স্যাম্পল কালেকশন বুক')}</Link>
             </div>
           </div>
         </form>

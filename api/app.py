@@ -121,7 +121,14 @@ MIGRATE = (
     ('dx_order', 'token', 'TEXT'), ('dx_item', 'verified_at', 'INTEGER'), ('consult', 'invest', "TEXT NOT NULL DEFAULT ''"),
     ('patient', 'merged_into', 'INTEGER'), ('medicine', 'generic', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'degrees', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'desig', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'reg', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'chamber', "TEXT NOT NULL DEFAULT ''"), ('doctor', 'phone', "TEXT NOT NULL DEFAULT ''"),
     ('doctor', 'photo', 'BLOB'), ('doctor', 'photo_at', 'INTEGER'),
+    ('test_param', 'crit_lo', 'REAL'), ('test_param', 'crit_hi', 'REAL'), ('serial', 'video', 'INTEGER NOT NULL DEFAULT 0'), ('serial', 'room', 'TEXT'),
+    ('analyser', 'auto', 'INTEGER NOT NULL DEFAULT 0'),
 )
+
+# critical limits filled in once for the usual tests (by parameter key); the admin changes them in Settings → Tests
+CRIT_DEFAULTS = (('hb', 7, 20), ('wbc', 2, 30), ('plt', 20, 1000), ('glu', 2.5, 25), ('cr', None, 5), ('k', 2.8, 6.2), ('na', 120, 160))
+DELTA_PCT = 50          # a result this much (%) above or below the patient's last one is a delta-check warning
+DELTA_DAYS = 180        # ... when that last one is this recent
 
 
 def init_db(reset=False):
@@ -140,6 +147,13 @@ def init_db(reset=False):
             for line in seed.run(c, T, today(), now(), demo=DEMO, admin_password=os.environ.get('NIROG_ADMIN_PASSWORD'), admin_pin=os.environ.get('NIROG_ADMIN_PIN')):
                 print(line, flush=True)
             c.execute('COMMIT')
+        if not c.execute("SELECT 1 FROM meta WHERE tenant_id=? AND k='crit_defaults'", (T,)).fetchone():
+            for k, lo, hi in CRIT_DEFAULTS:
+                c.execute('UPDATE test_param SET crit_lo=?, crit_hi=? WHERE tenant_id=? AND k=? AND crit_lo IS NULL AND crit_hi IS NULL', (lo, hi, T, k))
+            c.execute("INSERT INTO meta (tenant_id,k,v) VALUES (?,'crit_defaults','1')", (T,))
+        if DEMO and not c.execute("SELECT 1 FROM test WHERE tenant_id=? AND code='HBA1C'", (T,)).fetchone():
+            c.execute("INSERT INTO test (tenant_id,code,name,dept,price,sample,sort,active) VALUES (?,'HBA1C','HbA1c (glycated haemoglobin)','Biochemistry',900,'EDTA blood',(SELECT coalesce(max(sort),0)+1 FROM test),1)", (T,))
+            c.execute("INSERT INTO test_param (tenant_id,code,k,name,unit,type,def,lo_m,hi_m,lo_f,hi_f,calc,sort) VALUES (?,'HBA1C','hba1c','HbA1c','%','num','',4,5.6,4,5.6,'',0)", (T,))
         for b in c.execute("SELECT * FROM bed WHERE patient IS NOT NULL AND NOT EXISTS (SELECT 1 FROM admission a WHERE a.bed_no=bed.no AND a.tenant_id=bed.tenant_id AND a.status='in')").fetchall():
             iid = c.execute('INSERT INTO invoice (tenant_id,patient,it_en,it_bn,amount,received,at) VALUES (?,?,?,?,0,0,?)', (b['tenant_id'], b['patient'], f"Admission – bed {b['no']}", f"ভর্তি – বেড {bn(b['no'])}", now())).lastrowid
             c.execute('INSERT INTO admission (tenant_id,patient,bed_no,invoice_id,day_in,admitted_at) VALUES (?,?,?,?,?,?)', (b['tenant_id'], b['patient'], b['no'], iid, today(), now()))
@@ -244,8 +258,13 @@ def public_meta():
     return jsonify(out)
 
 
+def public_url():
+    """The address patients open report links on: Settings first, else the server's own address (NIROG_PUBLIC_URL)."""
+    return (meta('public_url') or os.environ.get('NIROG_PUBLIC_URL', '')).rstrip('/')
+
+
 def hospital(t):
-    return {'name': [t['name_en'], t['name_bn']], 'short': [t['short_en'], t['short_bn']], 'address': [t['addr_en'], t['addr_bn']], 'publicUrl': meta('public_url'),
+    return {'name': [t['name_en'], t['name_bn']], 'short': [t['short_en'], t['short_bn']], 'address': [t['addr_en'], t['addr_bn']], 'publicUrl': public_url(),
             'phone': meta('h_phone'), 'email': meta('h_email'), 'hours': meta('h_hours'), 'tagline': meta('h_tag'), 'logo': '/logo.png' if meta('h_logo') == '1' else ''}
 
 
@@ -304,10 +323,21 @@ def take_payment(iid, amount, kind='pay'):
     run('INSERT INTO payment (tenant_id,invoice_id,amount,user_id,day,at,kind) VALUES (?,?,?,?,?,?,?)', T, iid, amount, g.user['id'], today(), now(), kind)
 
 
-def book_serial(d, name, pid, paid):
+def video_link(room):
+    """A private video room for one serial. Jitsi Meet by default; Settings can point to the centre's own Jitsi server."""
+    return f"{(meta('video_base') or 'https://meet.jit.si').rstrip('/')}/Nirog-{room}" if room else ''
+
+
+def book_serial(d, name, pid, paid, video=False):
+    if video and meta('video_on', '1') != '1':
+        raise Refuse('Video consultation is switched off', 'ভিডিও কনসালটেশন বন্ধ আছে')
     no = d['last'] + 1
+    room = secrets.token_urlsafe(12).replace('_', 'x').replace('-', 'y') if video else None
     run('UPDATE doctor SET last=? WHERE id=?', no, d['id'])
-    run('INSERT INTO serial (tenant_id,doctor_id,day,no,patient_id,name,at) VALUES (?,?,?,?,?,?,?)', T, d['id'], today(), no, pid, name, now())
+    run('INSERT INTO serial (tenant_id,doctor_id,day,no,patient_id,name,at,video,room) VALUES (?,?,?,?,?,?,?,?,?)', T, d['id'], today(), no, pid, name, now(), 1 if video else 0, room)
+    if video:
+        sms(pid, 'video', f"Video consultation with {d['name']}, serial {no}. Join at your turn: {video_link(room)} {sms_sign()}",
+            f"{d['name']}-এর সাথে ভিডিও কনসালটেশন, সিরিয়াল {bn(no)}। পালা এলে যোগ দিন: {video_link(room)} {sms_sign()}")
     add_invoice(pid, name, f"Doctor fee – {d['name']}", f"ডাক্তার ফি – {d['name']}", d['fee'], d['fee'] if paid else 0)
     note(f"Serial {no} booked ({name}) · {d['name']}", f"সিরিয়াল {bn(no)} বুক হয়েছে ({name}) · {d['name']}", 'p', pid)
     sms(pid, 'serial', f"Your serial is {no} with {d['name']}, room {d['room']}. Now serving {d['cur']}. {sms_sign()}", f"{d['name']}-এর কাছে আপনার সিরিয়াল {bn(no)}, রুম {bn(d['room'])}। এখন চলছে {bn(d['cur'])}। {sms_sign()}")
@@ -338,6 +368,8 @@ def catalogue(c=None):
             d['ref'] = {'m': [p['lo_m'], p['hi_m']], 'f': [p['lo_f'], p['hi_f']]}
             if p['calc']:
                 d['calc'] = p['calc']
+            if p['crit_lo'] is not None or p['crit_hi'] is not None:
+                d['crit'] = [p['crit_lo'], p['crit_hi']]
         if p['code'] in out:
             out[p['code']]['params'].append(d)
     return out
@@ -462,23 +494,33 @@ def a_late(doc, minutes):
 
 
 @action('book', 'admin', 'mgr', 'asst')
-def a_book(doc, name, mobile=''):
+def a_book(doc, name, mobile='', video=False):
     d, name = doctor(doc, need_active=True), str(name).strip()[:80]
     if not name:
         raise Refuse('Enter the patient name', 'রোগীর নাম দিন')
     paid = g.user['role'] != 'asst'  # the assistant only adds the serial; money is taken at the counter
-    return book_serial(d, name, find_patient(name, str(mobile)[:20]), paid)
+    return book_serial(d, name, find_patient(name, str(mobile)[:20]), paid, bool(video))
 
 
 @action('bookSelf', 'pat', 'admin', 'mgr')
-def a_book_self(doc):
+def a_book_self(doc, video=False):
     d, pid = doctor(doc, need_active=True), viewer_patient()
     if not pid:
         raise Refuse('No patient profile', 'রোগীর প্রোফাইল নেই')
     if one('SELECT 1 FROM serial WHERE doctor_id=? AND day=? AND patient_id=?', d['id'], today(), pid):
         raise Refuse('You already have a serial with this doctor today', 'আজ এই ডাক্তারের কাছে আপনার সিরিয়াল আছে')
     p = one('SELECT name FROM patient WHERE id=?', pid)
-    return book_serial(d, p['name'], pid, False)
+    return book_serial(d, p['name'], pid, False, bool(video))
+
+
+@action('videoSettings', 'admin')
+def a_video_settings(on, base=''):
+    base = text(base, 200).rstrip('/')
+    if base and not base.lower().startswith('https://'):
+        raise Refuse('The video server address must start with https://', 'ভিডিও সার্ভারের ঠিকানা https:// দিয়ে শুরু হবে')
+    set_meta('video_on', '1' if on else '0')
+    set_meta('video_base', base)
+    audit(f"Video consultation {'on' if on else 'off'}", f"ভিডিও কনসালটেশন {'চালু' if on else 'বন্ধ'}")
 
 
 @action('requestPriority', 'admin', 'mgr')
@@ -974,11 +1016,16 @@ def a_sell(ids):
 
 
 # ---------- SMS: never any clinical content (NT-03) ----------
-SMS_KINDS = ('serial', 'ahead3', 'late', 'report', 'followup')
+SMS_KINDS = ('serial', 'ahead3', 'late', 'report', 'followup', 'home', 'video')
 
 
 def sms_sign():
     return '- ' + one('SELECT short_en FROM tenant WHERE id=?', T)['short_en']
+
+
+def sms_number(mobile):
+    digits = ''.join(ch for ch in str(mobile or '') if ch.isdigit())
+    return '88' + digits if len(digits) == 11 and digits.startswith('01') else digits
 
 
 def sms(pid, kind, en, bn_, mobile=None):
@@ -990,9 +1037,7 @@ def sms(pid, kind, en, bn_, mobile=None):
         if p and p['sms_optout']:
             return
         mobile = (p['mobile'] if p else '') or mobile
-    digits = ''.join(ch for ch in str(mobile or '') if ch.isdigit())
-    if len(digits) == 11 and digits.startswith('01'):
-        digits = '88' + digits
+    digits = sms_number(mobile)
     if len(digits) < 10:
         return
     body = bn_ if meta('sms_lang', 'bn') == 'bn' else en
@@ -1050,9 +1095,94 @@ def sms_worker():
     while True:
         time.sleep(5)
         try:
+            daily_tick()
             sms_process()
         except Exception as e:  # the next round may work
             print('sms worker:', repr(e), flush=True)
+
+
+def daily_summary(day):
+    """The owner's end-of-day numbers. Money and counts only: no patient names, no results (NT-03)."""
+    lo = day_ms(day)
+
+    def n(sql, *a):
+        return one(sql, *a)['n'] or 0
+    paid = n('SELECT coalesce(sum(amount),0) n FROM payment WHERE tenant_id=? AND day=?', T, day)
+    lab = n('SELECT coalesce(sum(p.amount),0) n FROM payment p JOIN invoice i ON i.id=p.invoice_id WHERE p.tenant_id=? AND p.day=? AND i.dx_id IS NOT NULL', T, day)
+    ph = n('SELECT coalesce(sum(total),0) n FROM sale WHERE tenant_id=? AND day=?', T, day)
+    r = {'income': paid + ph, 'lab': lab, 'pharmacy': ph, 'expense': n('SELECT coalesce(sum(amount),0) n FROM expense WHERE tenant_id=? AND day=?', T, day),
+         'due': n('SELECT coalesce(sum(amount-received),0) n FROM invoice WHERE tenant_id=? AND at>=? AND cancelled=0 AND amount>received', T, lo),
+         'patients': n('SELECT count(*) n FROM serial WHERE tenant_id=? AND day=?', T, day),
+         'invoices': n('SELECT count(*) n FROM dx_order WHERE tenant_id=? AND at>=? AND cancelled_at IS NULL', T, lo),
+         'reports': n('SELECT count(*) n FROM dx_item WHERE tenant_id=? AND verified_at>=?', T, lo),
+         'pending': n("SELECT count(*) n FROM dx_item i JOIN dx_order o ON o.tenant_id=i.tenant_id AND o.id=i.order_id WHERE i.tenant_id=? AND i.st!='rejected' AND i.verified=0 AND o.cancelled_at IS NULL AND o.at>=?", T, lo - 6 * 86400000),
+         'critical': n("SELECT count(*) n FROM lab_alert WHERE tenant_id=? AND kind='critical' AND at>=?", T, lo)}
+    t = one('SELECT short_en, short_bn FROM tenant WHERE id=?', T)
+    tk = lambda v: f'{v:,}'  # noqa: E731
+    r['en'] = (f"{t['short_en']} {day}: income Tk {tk(r['income'])} (lab {tk(r['lab'])}, pharmacy {tk(r['pharmacy'])}), expense {tk(r['expense'])}, "
+               f"unpaid today {tk(r['due'])}. Patients {r['patients']}, test invoices {r['invoices']}, reports ready {r['reports']}, pending {r['pending']}"
+               + (f", critical {r['critical']}" if r['critical'] else '') + '.')
+    r['bn'] = (f"{t['short_bn']} {bn(day)}: আয় ৳{bn(tk(r['income']))} (ল্যাব {bn(tk(r['lab']))}, ফার্মেসি {bn(tk(r['pharmacy']))}), খরচ {bn(tk(r['expense']))}, "
+               f"আজকের বাকি {bn(tk(r['due']))}। রোগী {bn(r['patients'])}, টেস্ট ইনভয়েস {bn(r['invoices'])}, রিপোর্ট রেডি {bn(r['reports'])}, বাকি {bn(r['pending'])}"
+               + (f", ক্রিটিক্যাল {bn(r['critical'])}" if r['critical'] else '') + '।')
+    return r
+
+
+def send_daily(day):
+    s = daily_summary(day)
+    body = s['bn'] if meta('sms_lang', 'bn') == 'bn' else s['en']
+    st = 'queued' if meta('sms_enabled') == '1' else 'off'
+    for m in meta('daily_mobile').split(','):
+        if len(sms_number(m)) >= 10:
+            run('INSERT INTO sms (tenant_id,at,mobile,body,kind,status) VALUES (?,?,?,?,?,?)', T, now(), sms_number(m), body, 'daily', st)
+    return s
+
+
+def daily_tick():
+    """Once a day, at the hour the owner picked, the summary goes to the owner's mobile."""
+    with app.app_context():
+        if meta('daily_on') != '1' or not meta('daily_mobile') or meta('daily_sent') == today():
+            return False
+        if time.gmtime(time.time() + UTC_OFFSET_MIN * 60).tm_hour < int(meta('daily_hour', '22') or 22):
+            return False
+        with write_lock:
+            run('BEGIN IMMEDIATE')
+            try:
+                send_daily(today())
+                set_meta('daily_sent', today())
+                bump()
+                run('COMMIT')
+            except Exception:
+                run('ROLLBACK')
+                raise
+        return True
+
+
+@action('dailySettings', 'admin')
+def a_daily_settings(on, mobile='', hour=22):
+    nums = [m.strip() for m in str(mobile or '').split(',') if m.strip()][:3]
+    if any(len(sms_number(m)) != 13 for m in nums):
+        raise Refuse('Enter mobile numbers like 01711000000 (up to three, with commas)', 'মোবাইল নম্বর 01711000000 এভাবে দিন (কমা দিয়ে সর্বোচ্চ তিনটি)')
+    if on and not nums:
+        raise Refuse("Enter the owner's mobile number", 'মালিকের মোবাইল নম্বর দিন')
+    try:
+        hour = int(hour)
+    except (TypeError, ValueError):
+        hour = -1
+    if not 0 <= hour <= 23:
+        raise Refuse('Pick an hour between 0 and 23', '০ থেকে ২৩-এর মধ্যে সময় দিন')
+    set_meta('daily_on', '1' if on else '0')
+    set_meta('daily_mobile', ','.join(nums))
+    set_meta('daily_hour', hour)
+    audit(f"Daily summary SMS {'on' if on else 'off'} ({hour}:00)", f"দিনশেষের সারাংশ SMS {'চালু' if on else 'বন্ধ'} ({bn(hour)}টা)")
+
+
+@action('dailySend', 'admin')
+def a_daily_send():
+    if not meta('daily_mobile'):
+        raise Refuse("Save the owner's mobile number first", 'আগে মালিকের মোবাইল নম্বর সেভ করুন')
+    s = send_daily(today())
+    return [s['en'], s['bn']]
 
 
 @action('smsSettings', 'admin')
@@ -1644,18 +1774,85 @@ def a_dx_result(id, bc, val):
     run('UPDATE dx_item SET val=?, entered=1, entered_by=? WHERE tenant_id=? AND bc=?', json.dumps(out, ensure_ascii=False), g.user['id'], T, bc)
 
 
+def fmt_num(v):
+    return ('%.2f' % v).rstrip('0').rstrip('.') if v is not None else ''
+
+
+def result_flags(x, it):
+    """Critical values (beyond the test's critical limits) and delta-check hits (a big jump from the patient's last
+    verified result of the same test), so a mixed-up or spoilt sample is caught before the report goes out."""
+    spec = json.loads(it['spec'])
+    now_cat = catalogue().get(it['code']) or spec          # limits as set today, also for invoices made before they existed
+    crit = {p['k']: p['crit'] for p in now_cat['params'] if p.get('crit')}
+    val = json.loads(it['val'])
+    out = {'critical': [], 'delta': [], 'prevAt': None}
+    prev = None
+    if x['patient_id']:
+        prev = one('SELECT i.val, o.at FROM dx_item i JOIN dx_order o ON o.tenant_id=i.tenant_id AND o.id=i.order_id WHERE i.tenant_id=? AND o.patient_id=? '
+                   'AND i.code=? AND i.verified=1 AND i.bc!=? AND o.cancelled_at IS NULL AND o.at>=? ORDER BY o.at DESC LIMIT 1',
+                   T, x['patient_id'], it['code'], it['bc'], x['at'] - DELTA_DAYS * 86400000)
+    pv = json.loads(prev['val']) if prev else {}
+    if prev:
+        out['prevAt'] = prev['at']
+    for p in spec['params']:
+        if p.get('type') == 'text':
+            continue
+        v = num(val.get(p['k']))
+        if v is None:
+            continue
+        c = crit.get(p['k'])
+        if c and ((c[0] is not None and v < c[0]) or (c[1] is not None and v > c[1])):
+            out['critical'].append({'k': p['k'], 'name': p['name'], 'unit': p.get('unit', ''), 'v': v, 'lo': c[0], 'hi': c[1], 'high': c[1] is not None and v > c[1]})
+        old = num(pv.get(p['k']))
+        if old and abs(v - old) / abs(old) * 100 >= DELTA_PCT:
+            out['delta'].append({'k': p['k'], 'name': p['name'], 'unit': p.get('unit', ''), 'v': v, 'prev': old, 'pct': round((v - old) / abs(old) * 100)})
+    return out
+
+
+@app.get('/api/dxcheck/<dx_id>/<bc>')
+def dx_check(dx_id, bc):
+    """The warnings the result entry and the verify button show."""
+    g.user = current_user(touch=True)
+    if not g.user or g.user['role'] not in ('admin', 'lab', 'cons', 'doc'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if g.user else 401
+    x = one('SELECT * FROM dx_order WHERE tenant_id=? AND id=?', T, dx_id)
+    it = x and one('SELECT * FROM dx_item WHERE tenant_id=? AND order_id=? AND bc=?', T, dx_id, bc)
+    if not it:
+        return jsonify(error=['Sample not found', 'স্যাম্পল পাওয়া যায়নি']), 404
+    return jsonify(result_flags(x, it))
+
+
 @action('dxVerify', 'admin', 'cons')
-def a_dx_verify(id, bc):
+def a_dx_verify(id, bc, critNote='', deltaOk=False):
     x, it = dx_get(id), dx_item(id, bc)
     if not it['entered'] or it['verified']:
         raise Refuse('Nothing to verify', 'ভেরিফাই করার কিছু নেই')
+    f, critNote = result_flags(x, it), text(critNote, 300)
+    if f['critical'] and not critNote:
+        e = Refuse('Critical value: write whom you told (doctor or patient) before releasing', 'ক্রিটিক্যাল ভ্যালু: রিলিজের আগে কাকে জানিয়েছেন (ডাক্তার বা রোগী) লিখুন', 409)
+        e.flags = f
+        raise e
+    if f['delta'] and not deltaOk:
+        e = Refuse('Big change since the last report: check the sample, then confirm', 'আগের রিপোর্টের তুলনায় বড় পরিবর্তন: স্যাম্পল মিলিয়ে দেখে নিশ্চিত করুন', 409)
+        e.flags = f
+        raise e
     run('UPDATE dx_item SET verified=1, verified_by=?, verified_name=?, verified_at=? WHERE tenant_id=? AND bc=?', g.user['id'], g.user['name'], now(), T, bc)
     take_test_stock(it['code'], id)
     audit(f"Report verified: {it['code']} · {id} ({x['patient']})", f"রিপোর্ট ভেরিফাইড: {it['code']} · {id} ({x['patient']})")
+    for kind in ('critical', 'delta'):
+        if f[kind]:
+            run('INSERT INTO lab_alert (tenant_id,at,kind,order_id,bc,code,patient,detail,note,by_name) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                T, now(), kind, id, bc, it['code'], x['patient'], json.dumps(f[kind], ensure_ascii=False), critNote if kind == 'critical' else '', g.user['name'])
+    if f['critical']:
+        what = ', '.join(f"{c['name']} {fmt_num(c['v'])} {c['unit']}".strip() for c in f['critical'])
+        audit(f"CRITICAL value released: {it['code']} · {id} ({x['patient']}) · {what} · told: {critNote}", f"ক্রিটিক্যাল ভ্যালু রিলিজ: {it['code']} · {id} ({x['patient']}) · {what} · জানানো হয়েছে: {critNote}")
+        note(f"Critical value: {x['patient']} ({id}) · {what}", f"ক্রিটিক্যাল ভ্যালু: {x['patient']} ({id}) · {what}")
+    if f['delta']:
+        audit(f"Delta check confirmed: {it['code']} · {id} ({x['patient']})", f"ডেল্টা চেক নিশ্চিত: {it['code']} · {id} ({x['patient']})")
     left = one("SELECT count(*) n FROM dx_item WHERE tenant_id=? AND order_id=? AND st!='rejected' AND verified=0", T, id)['n']
     if not left:
         note(f"Reports ready for {x['patient']} ({id})", f"{x['patient']}-এর রিপোর্ট রেডি ({id})", 'p', x['patient_id'])
-        link = f" {meta('public_url').rstrip('/')}/r/{x['token']}" if meta('public_url') else ''
+        link = f" {public_url()}/r/{x['token']}" if public_url() else ''
         sms(x['patient_id'], 'report', f"Your report {id} is ready.{link or ' Please collect it with your receipt.'} {sms_sign()}", f"আপনার রিপোর্ট {id} রেডি।{link or ' রিসিট নিয়ে সংগ্রহ করুন।'} {sms_sign()}", mobile=x['mobile'])
         codes = ', '.join(r['code'] for r in q('SELECT code FROM dx_item WHERE tenant_id=? AND order_id=?', T, id))
         if x['patient_id']:
@@ -1882,7 +2079,7 @@ def a_test_save(code, name, dept, price, sample='', active=True, params=None, is
             raise Refuse(f'Parameter "{pname or k}": needs a name and a unique short key', f'প্যারামিটার "{pname or k}": নাম ও আলাদা key দরকার')
         seen.add(k)
         if p.get('type') == 'text':
-            rows.append((k, pname, '', 'text', text(p.get('def'), 2000), None, None, None, None, ''))
+            rows.append((k, pname, '', 'text', text(p.get('def'), 2000), None, None, None, None, '', None, None))
             continue
         lo_m, hi_m = num(p.get('loM')), num(p.get('hiM'))
         lo_f, hi_f = num(p.get('loF')), num(p.get('hiF'))
@@ -1893,7 +2090,10 @@ def a_test_save(code, name, dept, price, sample='', active=True, params=None, is
         calc = p.get('calc') or ''
         if calc and calc not in CALC:
             raise Refuse(f'{pname}: unknown calculation', f'{pname}: অজানা ক্যালকুলেশন')
-        rows.append((k, pname, text(p.get('unit'), 20), 'num', '', lo_m, hi_m, lo_f, hi_f, calc))
+        c_lo, c_hi = num(p.get('critLo')), num(p.get('critHi'))
+        if (c_lo is not None and c_lo >= min(lo_m, lo_f)) or (c_hi is not None and c_hi <= max(hi_m, hi_f)):
+            raise Refuse(f'{pname}: critical limits must lie outside the normal range', f'{pname}: ক্রিটিক্যাল সীমা স্বাভাবিক রেঞ্জের বাইরে হতে হবে')
+        rows.append((k, pname, text(p.get('unit'), 20), 'num', '', lo_m, hi_m, lo_f, hi_f, calc, c_lo, c_hi))
     if not rows:
         raise Refuse('Add at least one parameter', 'অন্তত একটি প্যারামিটার যোগ করুন')
     exists = one('SELECT * FROM test WHERE tenant_id=? AND code=?', T, code)
@@ -1910,7 +2110,7 @@ def a_test_save(code, name, dept, price, sample='', active=True, params=None, is
         sort = one('SELECT coalesce(max(sort),0)+1 n FROM test WHERE tenant_id=?', T)['n']
         run('INSERT INTO test (tenant_id,code,name,dept,price,sample,sort,active) VALUES (?,?,?,?,?,?,?,?)', T, code, name, dept, price, text(sample, 40), sort, 1 if active else 0)
     for i, r in enumerate(rows):
-        run('INSERT INTO test_param (tenant_id,code,k,name,unit,type,def,lo_m,hi_m,lo_f,hi_f,calc,sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', T, code, *r, i)
+        run('INSERT INTO test_param (tenant_id,code,k,name,unit,type,def,lo_m,hi_m,lo_f,hi_f,calc,crit_lo,crit_hi,sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', T, code, *r, i)
     audit(f"Test {'added' if not exists else 'updated'}: {code} – {name}", f"টেস্ট {'যোগ' if not exists else 'আপডেট'}: {code} – {name}")
 
 
@@ -2042,11 +2242,18 @@ def analyser_post(token):
     rows = [(bc[:20], {k[:30]: v[:40] for k, v in vals.items()}) for bc, vals in rows if bc and vals][:50]
     if not rows:
         return jsonify(error=['No sample and results found', 'কোনো স্যাম্পল ও রেজাল্ট পাওয়া যায়নি']), 400
+    taken = 0
     with write_lock:
         run('BEGIN IMMEDIATE')
         try:
             for bc, vals in rows:
-                run('INSERT INTO analyser_result (tenant_id,analyser_id,at,bc,vals) VALUES (?,?,?,?,?)', T, a['id'], now(), bc, json.dumps(vals, ensure_ascii=False))
+                rid = run('INSERT INTO analyser_result (tenant_id,analyser_id,at,bc,vals) VALUES (?,?,?,?,?)', T, a['id'], now(), bc, json.dumps(vals, ensure_ascii=False)).lastrowid
+                if a['auto']:
+                    try:
+                        analyser_take(one('SELECT * FROM analyser_result WHERE id=?', rid), None, a['name'])
+                        taken += 1
+                    except Refuse:
+                        pass   # no open sample with this barcode yet: it waits in the queue for the technologist
             run('UPDATE analyser SET last_at=? WHERE id=?', now(), a['id'])
             audit(f"Analyser {a['name']} sent {len(rows)} result set(s)", f"অ্যানালাইজার {a['name']} থেকে {bn(len(rows))}টি রেজাল্ট এসেছে", user={'id': None, 'name': a['name'], 'role': 'analyser'})
             bump()
@@ -2054,20 +2261,20 @@ def analyser_post(token):
         except Exception:
             run('ROLLBACK')
             raise
-    return jsonify(ok=True, received=len(rows))
+    return jsonify(ok=True, received=len(rows), applied=taken)
 
 
 @action('analyserSave', 'admin')
-def a_analyser_save(name, id=None, active=True):
+def a_analyser_save(name, id=None, active=True, auto=False):
     name = text(name, 60)
     if not name:
         raise Refuse('Enter the analyser name', 'অ্যানালাইজারের নাম দিন')
     if id:
         if not one('SELECT 1 FROM analyser WHERE tenant_id=? AND id=?', T, id):
             raise Refuse('Analyser not found', 'অ্যানালাইজার পাওয়া যায়নি', 404)
-        run('UPDATE analyser SET name=?, active=? WHERE id=?', name, 1 if active else 0, id)
+        run('UPDATE analyser SET name=?, active=?, auto=? WHERE id=?', name, 1 if active else 0, 1 if auto else 0, id)
     else:
-        run('INSERT INTO analyser (tenant_id,name,token) VALUES (?,?,?)', T, name, secrets.token_urlsafe(24))
+        run('INSERT INTO analyser (tenant_id,name,token,auto) VALUES (?,?,?,?)', T, name, secrets.token_urlsafe(24), 1 if auto else 0)
     audit(f"Analyser {'updated' if id else 'added'}: {name}", f"অ্যানালাইজার {'আপডেট' if id else 'যোগ'}: {name}")
 
 
@@ -2077,6 +2284,11 @@ def a_analyser_apply(id):
     r = one("SELECT * FROM analyser_result WHERE tenant_id=? AND id=? AND st='new'", T, id)
     if not r:
         raise Refuse('Nothing to apply', 'প্রয়োগ করার কিছু নেই')
+    analyser_take(r, g.user['id'], g.user['name'])
+
+
+def analyser_take(r, by_id, by_name):
+    """Put one machine message into the sample's result entry (by hand, or by itself when the analyser is set to automatic)."""
     it = one('SELECT * FROM dx_item WHERE tenant_id=? AND bc=?', T, r['bc'])
     if not it:
         raise Refuse('No sample with this barcode', 'এই বারকোডের কোনো স্যাম্পল নেই', 404)
@@ -2089,9 +2301,10 @@ def a_analyser_apply(id):
     if not got:
         raise Refuse('None of the machine codes match this test', 'মেশিনের কোনো কোড এই টেস্টের সাথে মেলেনি')
     out = clean_result(spec, {**cur, **got})
-    run('UPDATE dx_item SET val=?, entered=1, entered_by=? WHERE tenant_id=? AND bc=?', json.dumps(out, ensure_ascii=False), g.user['id'], T, r['bc'])
-    run("UPDATE analyser_result SET st='applied', by_name=? WHERE id=?", g.user['name'], id)
-    audit(f"Analyser result applied: {it['code']} · sample {r['bc']} ({len(got)} values)", f"অ্যানালাইজার রেজাল্ট প্রয়োগ: {it['code']} · স্যাম্পল {r['bc']}")
+    run('UPDATE dx_item SET val=?, entered=1, entered_by=? WHERE tenant_id=? AND bc=?', json.dumps(out, ensure_ascii=False), by_id, T, r['bc'])
+    run("UPDATE analyser_result SET st='applied', by_name=? WHERE id=?", by_name, r['id'])
+    audit(f"Analyser result applied: {it['code']} · sample {r['bc']} ({len(got)} values)", f"অ্যানালাইজার রেজাল্ট প্রয়োগ: {it['code']} · স্যাম্পল {r['bc']}",
+          user=None if by_id else {'id': None, 'name': by_name, 'role': 'analyser'})
 
 
 @action('analyserIgnore', 'admin', 'lab')
@@ -2147,7 +2360,7 @@ def act(name):
                 run('COMMIT')
             else:
                 run('ROLLBACK')
-            return jsonify(error=e.pair), e.code
+            return jsonify(error=e.pair, **({'flags': e.flags} if getattr(e, 'flags', None) else {})), e.code
         except TypeError:
             run('ROLLBACK')
             return jsonify(error=['Bad request', 'ভুল অনুরোধ']), 400
@@ -2200,6 +2413,8 @@ def build_state():
         if see('admin', 'doc', 'asst') and (role == 'admin' or u['doctor_id'] == d['id']):
             cur = serial_at(d['id'], d['cur'])
             row['curName'] = cur['name'] if cur else ''
+            row['curVideo'] = video_link(cur['room']) if cur and cur['video'] else ''
+            row['videoNos'] = [r['no'] for r in q('SELECT no FROM serial WHERE doctor_id=? AND day=? AND video=1 ORDER BY no', d['id'], day)]
         s['doctors'].append(row)
     s['served'] = sum(d['c'] for d in s['doctors'])
 
@@ -2208,6 +2423,7 @@ def build_state():
     if pid:
         for r in q('SELECT doctor_id, max(no) no FROM serial WHERE tenant_id=? AND day=? AND patient_id=? GROUP BY doctor_id', T, day, pid):
             s['me'][str(r['doctor_id'])] = r['no']
+        s['meVideo'] = {str(r['doctor_id']): video_link(r['room']) for r in q('SELECT doctor_id, room FROM serial WHERE tenant_id=? AND day=? AND patient_id=? AND video=1', T, day, pid)}
         s['rec'] = [{'d': day_label(r['at']), 't': [r['t_en'], r['t_bn']]} for r in q('SELECT * FROM record WHERE tenant_id=? AND patient_id=? ORDER BY at DESC, id DESC LIMIT 10', T, pid)]
 
     if staff:
@@ -2242,7 +2458,7 @@ def build_state():
             s['analyserQ'].append({'id': r['id'], 'at': r['at'], 'machine': r['an'], 'bc': r['bc'], 'vals': json.loads(r['vals']),
                                    'match': {'patient': it['patient'], 'code': it['code'], 'open': it['st'] == 'collected' and not it['verified']} if it else None})
         if role == 'admin':
-            s['analysers'] = [{'id': x['id'], 'n': x['name'], 'token': x['token'], 'active': bool(x['active']), 'last': x['last_at']} for x in q('SELECT * FROM analyser WHERE tenant_id=? ORDER BY id', T)]
+            s['analysers'] = [{'id': x['id'], 'n': x['name'], 'token': x['token'], 'active': bool(x['active']), 'last': x['last_at'], 'auto': bool(x['auto'])} for x in q('SELECT * FROM analyser WHERE tenant_id=? ORDER BY id', T)]
         s['stockUse'] = [{'code': u['code'], 'item': u['item_id'], 'per': u['per']} for u in q('SELECT * FROM stock_use WHERE tenant_id=? ORDER BY code', T)]
     if see('admin', 'ph', 'doc'):
         s['med'] = [{'id': m['id'], 'n': m['name'], 'q': m['qty'], 'p': m['price'], 'low': m['low'], 'active': bool(m['active']), 'g': m['generic']}
@@ -2267,8 +2483,20 @@ def build_state():
                    for o in q("SELECT * FROM ot_case WHERE tenant_id=? AND (status='planned' OR day>=?) ORDER BY day, at_time LIMIT 100", T, (datetime.date.today() - datetime.timedelta(days=14)).isoformat())]
         s['discharged'] = [{'id': a['id'], 'patient': a['patient'], 'bed': a['bed_no'], 'dayIn': a['day_in'], 'dayOut': a['day_out']}
                            for a in q("SELECT * FROM admission WHERE tenant_id=? AND status='out' ORDER BY discharged_at DESC LIMIT 15", T)]
+    s['videoOn'] = meta('video_on', '1') == '1'
+    if see('admin', 'lab', 'cons', 'doc'):
+        s['alerts'] = [{'id': a['id'], 'at': a['at'], 'kind': a['kind'], 'dx': a['order_id'], 'bc': a['bc'], 'code': a['code'], 'patient': a['patient'],
+                        'detail': json.loads(a['detail']), 'note': a['note'], 'by': a['by_name']}
+                       for a in q('SELECT * FROM lab_alert WHERE tenant_id=? AND at>=? ORDER BY id DESC LIMIT 30', T, day_ms(day_plus(-7)))]
+    if see('admin', 'mgr', 'lab'):
+        s['home'] = [{'id': h['id'], 'ref': h['ref'], 'at': h['at'], 'name': h['name'], 'mobile': h['mobile'], 'address': h['address'], 'area': h['area'], 'day': h['day'],
+                      'slot': h['slot'], 'tests': json.loads(h['tests']), 'note': h['note'], 'status': h['status'], 'staff': h['staff'], 'dx': h['dx_id'], 'by': h['by_name']}
+                     for h in q("SELECT * FROM home_visit WHERE tenant_id=? AND (status IN ('new','assigned') OR day>=?) ORDER BY day, CASE slot WHEN 'morning' THEN 0 WHEN 'noon' THEN 1 ELSE 2 END, id LIMIT 80", T, day_plus(-3))]
     if see('admin'):
         s['dash'] = dashboard(day)
+        s['daily'] = {'on': meta('daily_on') == '1', 'mobile': meta('daily_mobile'), 'hour': int(meta('daily_hour', '22') or 22), 'last': meta('daily_sent'), 'preview': daily_summary(day)}
+        s['video'] = {'on': meta('video_on', '1') == '1', 'base': meta('video_base')}
+        s['homeFee'] = int(meta('home_fee', '0') or 0)
         s['sms'] = {'enabled': meta('sms_enabled') == '1', 'url': meta('sms_url'), 'method': meta('sms_method', 'GET'), 'hasKey': bool(meta('sms_key')), 'okText': meta('sms_ok'),
                     'lang': meta('sms_lang', 'bn'), 'kinds': meta('sms_kinds', ','.join(SMS_KINDS)).split(','),
                     'log': [{'at': m['at'], 'to': m['mobile'], 'body': m['body'], 'kind': m['kind'], 'status': m['status'], 'error': m['error']} for m in q('SELECT * FROM sms WHERE tenant_id=? ORDER BY id DESC LIMIT 40', T)]}
@@ -2395,7 +2623,7 @@ def report_data(x):
     """One test invoice as the printed report shows it."""
     items = [{'bc': i['bc'], 'code': i['code'], 'val': json.loads(i['val']), 't': json.loads(i['spec']), 'by': i['verified_name'], 'verifiedAt': i['verified_at']}
              for i in q("SELECT * FROM dx_item WHERE tenant_id=? AND order_id=? AND st!='rejected' AND entered=1 ORDER BY bc", T, x['id'])]
-    pub = meta('public_url')
+    pub = public_url()
     return {'id': x['id'], 'patient': x['patient'], 'age': x['age'], 'sex': x['sex'], 'ref': x['ref'], 'at': x['at'], 'items': items, 'code': verify_code(x),
             'reportedAt': max((i['verifiedAt'] or 0 for i in items), default=0) or None, 'verifiedBy': next((i['by'] for i in items if i['by']), ''),
             'hospital': hospital(one('SELECT * FROM tenant WHERE id=?', T)), 'url': f"{pub.rstrip('/')}/r/{x['token']}" if pub else '', 'utcOffsetMin': UTC_OFFSET_MIN}
@@ -2436,9 +2664,9 @@ def staff_report_pdf(dx_id):
 def staff_report_qr(dx_id):
     g.user = current_user(touch=False)
     x = g.user and g.user['role'] != 'pat' and one('SELECT * FROM dx_order WHERE tenant_id=? AND id=?', T, dx_id)
-    if not x or not meta('public_url'):
+    if not x or not public_url():
         return jsonify(qr=None, url='')
-    url = f"{meta('public_url').rstrip('/')}/r/{x['token']}"
+    url = f"{public_url()}/r/{x['token']}"
     return jsonify(qr=report_pdf.qr_matrix(url), url=url)
 
 
@@ -2492,8 +2720,179 @@ def public_report(token):
     out = {'state': st, 'id': x['id'], 'patient': x['patient'], 'hospital': hospital(one('SELECT * FROM tenant WHERE id=?', T))}
     if st == 'ready':
         r = report_data(x)
-        out.update(report=r, qr=report_pdf.qr_matrix(r['url']) if r['url'] else None)
+        out.update(report=r, qr=report_pdf.qr_matrix(r['url']) if r['url'] else None, trend=report_trend(x))
         public_view(x, f"Report opened by link: {x['id']}", f"লিংক দিয়ে রিপোর্ট খোলা: {x['id']}")
+    return jsonify(out)
+
+
+def report_trend(x):
+    """This patient's earlier verified values of the tests on this report (up to this report's date), for the graph on the report page."""
+    if not x['patient_id']:
+        return []
+    out = []
+    for code in [r['code'] for r in q('SELECT DISTINCT code FROM dx_item WHERE tenant_id=? AND order_id=? AND verified=1', T, x['id'])]:
+        rows = q('SELECT i.val, i.spec, o.at FROM dx_item i JOIN dx_order o ON o.tenant_id=i.tenant_id AND o.id=i.order_id WHERE i.tenant_id=? AND o.patient_id=? '
+                 'AND i.code=? AND i.verified=1 AND o.cancelled_at IS NULL AND o.at<=? ORDER BY o.at DESC LIMIT 8', T, x['patient_id'], code, x['at'])
+        if len(rows) < 2:
+            continue
+        spec, params = json.loads(rows[0]['spec']), []
+        for p in spec['params']:
+            if p.get('type') == 'text':
+                continue
+            pts = [{'at': r['at'], 'v': num(json.loads(r['val']).get(p['k']))} for r in reversed(rows)]
+            pts = [pt for pt in pts if pt['v'] is not None]
+            if len(pts) >= 2:
+                params.append({'k': p['k'], 'name': p['name'], 'unit': p.get('unit', ''), 'ref': (p.get('ref') or {}).get(x['sex'] or 'm'), 'points': pts})
+        if params:
+            out.append({'code': code, 'name': spec['name'], 'params': params})
+    return out
+
+
+# ---------- home sample collection, booked from the public page ----------
+SLOTS = {'morning': ['8–11 am', 'সকাল ৮–১১টা'], 'noon': ['11 am–2 pm', 'বেলা ১১–২টা'], 'evening': ['4–7 pm', 'বিকাল ৪–৭টা']}
+HOME_STATUS = ('new', 'assigned', 'collected', 'cancelled')
+
+
+@app.get('/api/public/tests')
+def public_tests():
+    """Test names and prices for the booking page (no patient data)."""
+    return jsonify(tests=[{'code': c, 't': t['name'], 'dept': t['dept'], 'price': t['price'], 'sample': t['sample']} for c, t in catalogue().items() if t['active']],
+                   slots=SLOTS, fee=int(meta('home_fee', '0') or 0), today=today(), last=day_plus(14), hospital=hospital(one('SELECT * FROM tenant WHERE id=?', T)))
+
+
+@app.post('/api/public/home')
+def public_home():
+    if limited('home:' + (request.remote_addr or ''), 5, 600):
+        return jsonify(error=['Too many bookings from here. Please call us.', 'এখান থেকে অনেক বুকিং হয়েছে। অনুগ্রহ করে ফোন করুন।']), 429
+    b = request.get_json(silent=True) or {}
+    name, address, area, note_ = text(b.get('name'), 80), text(b.get('address'), 300), text(b.get('area'), 60), text(b.get('note'), 300)
+    mobile, day, slot = sms_number(b.get('mobile')), str(b.get('day') or ''), str(b.get('slot') or '')
+    cat = catalogue()
+    tests = [c for c in dict.fromkeys(b.get('tests') or []) if isinstance(c, str) and c in cat and cat[c]['active']][:20]
+    if not name or not address:
+        return jsonify(error=['Enter your name and full address', 'নাম ও পূর্ণ ঠিকানা দিন']), 400
+    if len(mobile) != 13 or not mobile.startswith('8801'):
+        return jsonify(error=['Enter a mobile number like 01711000000', 'মোবাইল নম্বর 01711000000 এভাবে দিন']), 400
+    if not today() <= day <= day_plus(14) or slot not in SLOTS:
+        return jsonify(error=['Pick a day within the next two weeks and a time', 'আগামী দুই সপ্তাহের মধ্যে একটি দিন ও সময় বেছে নিন']), 400
+    with write_lock:
+        run('BEGIN IMMEDIATE')
+        try:
+            ref = 'H-%04d' % next_seq('home_seq')
+            run('INSERT INTO home_visit (tenant_id,ref,at,name,mobile,address,area,day,slot,tests,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                T, ref, now(), name, mobile, address, area, day, slot, json.dumps(tests), note_)
+            note(f"Home collection booked online: {ref} · {name} · {day} {SLOTS[slot][0]}", f"অনলাইনে হোম কালেকশন বুকিং: {ref} · {name} · {bn(day)} {SLOTS[slot][1]}")
+            sms(None, 'home', f"Home sample collection booked ({ref}) for {day}, {SLOTS[slot][0]}. We will call to confirm. {sms_sign()}",
+                f"হোম স্যাম্পল কালেকশন বুকিং হয়েছে ({ref}), {bn(day)}, {SLOTS[slot][1]}। নিশ্চিত করতে আমরা ফোন করব। {sms_sign()}", mobile=mobile)
+            bump()
+            run('COMMIT')
+        except Exception:
+            run('ROLLBACK')
+            raise
+    return jsonify(ok=True, ref=ref)
+
+
+@action('homeVisit', 'admin', 'mgr', 'lab')
+def a_home_visit(id, status, staff='', noteText=None, dxId=''):
+    h = one('SELECT * FROM home_visit WHERE tenant_id=? AND id=?', T, id)
+    if not h:
+        raise Refuse('Booking not found', 'বুকিং পাওয়া যায়নি', 404)
+    if status not in HOME_STATUS:
+        raise Refuse('Unknown status', 'অজানা অবস্থা')
+    staff = text(staff, 60) or h['staff']
+    if status == 'assigned' and not staff:
+        raise Refuse('Enter who will collect the sample', 'কে স্যাম্পল নিতে যাবেন তার নাম দিন')
+    dxId = text(dxId, 12).upper() or h['dx_id']
+    if dxId and not one('SELECT 1 FROM dx_order WHERE tenant_id=? AND id=?', T, dxId):
+        raise Refuse('No test invoice with this number', 'এই নম্বরে কোনো টেস্ট ইনভয়েস নেই')
+    run('UPDATE home_visit SET status=?, staff=?, note=?, dx_id=?, by_name=?, updated_at=? WHERE id=?',
+        status, staff, h['note'] if noteText is None else text(noteText, 300), dxId or None, g.user['name'], now(), id)
+    if status == 'assigned' and h['status'] != 'assigned':
+        sms(None, 'home', f"{staff} will come to collect your sample on {h['day']}, {SLOTS[h['slot']][0]} ({h['ref']}). {sms_sign()}",
+            f"{staff} {bn(h['day'])}, {SLOTS[h['slot']][1]} আপনার স্যাম্পল নিতে আসবেন ({h['ref']})। {sms_sign()}", mobile=h['mobile'])
+    audit(f"Home collection {h['ref']} ({h['name']}): {status}" + (f' · {staff}' if staff else ''), f"হোম কালেকশন {h['ref']} ({h['name']}): {status}" + (f' · {staff}' if staff else ''))
+
+
+@action('homeFee', 'admin')
+def a_home_fee(fee):
+    set_meta('home_fee', money(fee, ('Fee', 'ফি')))
+
+
+# ---------- one place for a patient's whole history: prescriptions, reports, medicines, results out of range ----------
+def out_of_range(val, spec, sex):
+    hits = []
+    for p in spec['params']:
+        v, ref = num(val.get(p['k'])), (p.get('ref') or {}).get(sex or 'm')
+        if p.get('type') == 'text' or v is None or not ref or None in ref:
+            continue
+        if v < ref[0] or v > ref[1]:
+            hits.append({'k': p['k'], 'name': p['name'], 'unit': p.get('unit', ''), 'v': v, 'ref': ref, 'high': v > ref[1]})
+    return hits
+
+
+def health_summary(pid, for_patient):
+    p = one('SELECT * FROM patient WHERE tenant_id=? AND id=?', T, pid)
+    if not p:
+        return None
+    finals = q("SELECT c.*, d.name dn FROM consult c JOIN doctor d ON d.id=c.doctor_id WHERE c.tenant_id=? AND c.patient_id=? AND c.status='final' ORDER BY c.at DESC LIMIT 30", T, pid)
+    rx = [{'id': c['id'], 'day': c['day'], 'doctor': c['dn'], 'diagnosis': c['diagnosis'], 'complaint': c['complaint'], 'advice': c['advice'], 'invest': c['invest'],
+           'followup': c['followup_day'], 'rx': json.loads(c['rx'])} for c in finals]
+    dx_seen, diagnoses = set(), []
+    for c in rx:
+        for d in [x.strip() for x in re.split(r'[,;\n]', c['diagnosis'] or '') if x.strip()]:
+            if d.lower() not in dx_seen:
+                dx_seen.add(d.lower())
+                diagnoses.append({'d': d, 'day': c['day'], 'doctor': c['doctor']})
+    reports, abnormal, series, seen_param = [], [], {}, set()
+    for x in q('SELECT * FROM dx_order WHERE tenant_id=? AND patient_id=? AND cancelled_at IS NULL ORDER BY at DESC LIMIT 30', T, pid):
+        items = q("SELECT * FROM dx_item WHERE tenant_id=? AND order_id=? AND st!='rejected' ORDER BY bc", T, x['id'])
+        st = report_state(x)
+        reports.append({'id': x['id'], 'at': x['at'], 'tests': [json.loads(i['spec'])['name'] for i in items], 'state': st,
+                        'link': f"/r/{x['token']}" if st == 'ready' else ''})
+        for i in items:
+            if not i['verified']:
+                continue
+            spec = json.loads(i['spec'])
+            for h in out_of_range(json.loads(i['val']), spec, x['sex']):
+                if (i['code'], h['k']) not in seen_param:     # the latest value of each result only
+                    abnormal.append({**h, 'test': spec['name'], 'at': x['at']})
+            seen_param.update((i['code'], p['k']) for p in spec['params'])
+            series[i['code']] = series.get(i['code'], 0) + 1
+    v = one('SELECT * FROM vitals WHERE patient_id=? ORDER BY at DESC LIMIT 1', pid)
+    out = {'patient': patient_brief(p), 'vitals': vitals_row(v) if v else None, 'meds': rx[0]['rx'] if rx else [], 'medsFrom': rx[0]['day'] if rx else None,
+           'diagnoses': diagnoses[:10], 'prescriptions': rx[:20], 'reports': reports[:20], 'abnormal': abnormal[:12],
+           'trendTests': [c for c, n in series.items() if n >= 2],
+           'counts': {'visits': one('SELECT count(*) n FROM serial WHERE patient_id=?', pid)['n'], 'consults': len(finals), 'reports': len(reports)},
+           'nextFollowup': next((c['followup'] for c in rx if c['followup'] and c['followup'] >= today()), None)}
+    if for_patient:
+        out['patient'] = {k: out['patient'][k] for k in out['patient'] if k in ('id', 'code', 'name', 'age', 'sex', 'mobile', 'blood', 'allergies', 'chronic')}
+    return out
+
+
+@app.get('/api/summary/<int:pid>')
+def patient_summary(pid):
+    """The doctor's one-screen view of a patient. Logged as a view (AU-01)."""
+    g.user = current_user(touch=True)
+    if not g.user or g.user['role'] not in ('admin', 'doc'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if g.user else 401
+    out = health_summary(pid, False)
+    if not out:
+        return jsonify(error=['Patient not found', 'রোগী পাওয়া যায়নি']), 404
+    audit(f"Opened health summary {out['patient']['code']}", f"স্বাস্থ্য সারাংশ খোলা হয়েছে {out['patient']['code']}", kind='view')
+    return jsonify(out)
+
+
+@app.get('/api/my/summary')
+def my_summary():
+    """The signed-in patient's own prescriptions, reports and medicines."""
+    g.user = current_user(touch=True)
+    if not g.user or g.user['role'] not in ('pat', 'admin'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if g.user else 401
+    pid = viewer_patient()
+    out = pid and health_summary(pid, True)
+    if not out:
+        return jsonify(error=['No patient profile', 'রোগীর প্রোফাইল নেই']), 404
+    audit('Patient opened own health summary', 'রোগী নিজের স্বাস্থ্য সারাংশ খুলেছেন', kind='view')
     return jsonify(out)
 
 
@@ -2558,6 +2957,10 @@ def dashboard(day):
         'smsToday': n("SELECT count(*) n FROM sms WHERE tenant_id=? AND at>=? AND status='sent'", T, lo),
         'refundsToday': n('SELECT coalesce(-sum(amount),0) n FROM payment WHERE tenant_id=? AND day=? AND amount<0', T, day),
         'expenseToday': n('SELECT coalesce(sum(amount),0) n FROM expense WHERE tenant_id=? AND day=?', T, day),
+        'criticalToday': n("SELECT count(*) n FROM lab_alert WHERE tenant_id=? AND kind='critical' AND at>=?", T, lo),
+        'deltaToday': n("SELECT count(*) n FROM lab_alert WHERE tenant_id=? AND kind='delta' AND at>=?", T, lo),
+        'homeToday': n("SELECT count(*) n FROM home_visit WHERE tenant_id=? AND day=? AND status IN ('new','assigned')", T, day),
+        'homeNew': n("SELECT count(*) n FROM home_visit WHERE tenant_id=? AND status='new'", T),
     }
 
 

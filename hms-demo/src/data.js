@@ -15,6 +15,7 @@ export const NAV_GROUPS = [
   { label: ['Diagnostics', 'ডায়াগনস্টিক'], items: [
     { key: 'tests', label: ['Test billing', 'টেস্ট বিলিং'], path: '/app/tests', roles: ['admin', 'mgr'] },
     { key: 'samples', label: ['Sample collection', 'স্যাম্পল কালেকশন'], path: '/app/samples', roles: ['admin', 'lab'] },
+    { key: 'home', label: ['Home collection', 'হোম কালেকশন'], path: '/app/home', roles: ['admin', 'mgr', 'lab'] },
     { key: 'laboratory', label: ['Lab worklist', 'ল্যাব ওয়ার্কলিস্ট'], path: '/app/laboratory', roles: ['admin', 'lab', 'cons'] },
     { key: 'reports', label: ['Reports & delivery', 'রিপোর্ট ও ডেলিভারি'], path: '/app/reports', roles: ['admin', 'mgr', 'lab', 'cons'] },
   ] },

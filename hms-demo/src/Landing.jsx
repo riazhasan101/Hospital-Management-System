@@ -13,6 +13,8 @@ export default function Landing() {
     ['samples', L('Barcoded samples', 'বারকোড স্যাম্পল'), L('Every tube carries a barcode from collection to the analyser, so no sample is mixed up.', 'কালেকশন থেকে অ্যানালাইজার পর্যন্ত প্রতিটি টিউবে বারকোড, তাই স্যাম্পল গুলিয়ে যায় না।')],
     ['laboratory', L('Results with flags', 'ফ্ল্যাগসহ রেজাল্ট'), L('Result entry with reference ranges and High/Low flags; a doctor verifies before anything is released.', 'রেফারেন্স রেঞ্জ আর High/Low ফ্ল্যাগসহ রেজাল্ট এন্ট্রি; ডাক্তার যাচাই করলে তবেই রিলিজ।')],
     ['reports', L('Reports on your pad', 'নিজের প্যাডে রিপোর্ট'), L('Verified reports print on your own letterhead, and patients download them online with the invoice number and mobile.', 'যাচাই করা রিপোর্ট আপনার প্যাডে প্রিন্ট হয়, রোগী ইনভয়েস নম্বর আর মোবাইল দিয়ে অনলাইনে ডাউনলোড করেন।')],
+    ['home', L('Sample collection at home', 'বাসা থেকে স্যাম্পল'), L('Patients book online; a collector comes at the chosen time and the SMS keeps them informed.', 'রোগী অনলাইনে বুক করেন; পছন্দের সময়ে কালেক্টর বাসায় যান, SMS-এ সব খবর পান।')],
+    ['analytics', L('Report graphs & safety checks', 'রিপোর্টের গ্রাফ ও নিরাপত্তা চেক'), L('Patients see their sugar, HbA1c or creatinine over time; critical values and sudden jumps are caught before release.', 'রোগী দেখেন সুগার, HbA1c বা ক্রিয়েটিনিন সময়ের সাথে কেমন; ক্রিটিক্যাল ভ্যালু আর হঠাৎ বড় পরিবর্তন রিলিজের আগেই ধরা পড়ে।')],
     ['billing', L('Pharmacy, beds & billing', 'ফার্মেসি, বেড ও বিলিং'), L('Pharmacy sales, admissions and the final bill share one ledger with consults and tests.', 'ফার্মেসি বিক্রি, ভর্তি আর ফাইনাল বিল, কনসাল্ট ও টেস্টের সাথে একই হিসাবে।')],
   ];
   const steps = [
@@ -28,6 +30,7 @@ export default function Landing() {
         <nav>
           <a href="#features">{L('Features', 'সুবিধা')}</a>
           <a href="#how">{L('How it works', 'কীভাবে চলে')}</a>
+          <Link to="/home-collection">{L('Home collection', 'হোম কালেকশন')}</Link>
           <Link to="/reports">{L('Download report', 'রিপোর্ট ডাউনলোড')}</Link>
         </nav>
         <div className="ld-nav-end">
@@ -46,6 +49,7 @@ export default function Landing() {
             <div className="ld-cta">
               <Link className="ld-btn" to="/login">{L('Staff sign in', 'স্টাফ লগইন')} →</Link>
               <Link className="ld-btn ghost" to="/reports">{L('Download your report', 'আপনার রিপোর্ট ডাউনলোড')}</Link>
+              <Link className="ld-btn ghost" to="/home-collection">{L('Sample from home', 'বাসা থেকে স্যাম্পল')}</Link>
             </div>
             <div className="ld-tiles">
               <div><b>{L('12', '১২')}</b><span>{L('Connected modules', 'যুক্ত মডিউল')}</span></div>
@@ -86,6 +90,16 @@ export default function Landing() {
             <p>{L('Enter the invoice number and mobile from your money receipt and download the verified report. No account needed.', 'মানি রিসিটের ইনভয়েস নম্বর আর মোবাইল দিয়ে যাচাই করা রিপোর্ট ডাউনলোড করুন। কোনো অ্যাকাউন্ট লাগবে না।')}</p>
           </div>
           <Link className="ld-btn light" to="/reports">{L('Download your report', 'রিপোর্ট ডাউনলোড')} →</Link>
+        </div>
+      </section>
+
+      <section className="ld-sec">
+        <div className="ld-band">
+          <div>
+            <h2>{L('Give your sample at home', 'বাসায় বসে স্যাম্পল দিন')}</h2>
+            <p>{L('Book a home collection in a minute: pick the day and time, and our collector comes to you.', 'এক মিনিটে হোম কালেকশন বুক করুন: দিন আর সময় বাছুন, কালেক্টর আপনার বাসায় আসবেন।')}</p>
+          </div>
+          <Link className="ld-btn light" to="/home-collection">{L('Book home collection', 'হোম কালেকশন বুক')} →</Link>
         </div>
       </section>
 

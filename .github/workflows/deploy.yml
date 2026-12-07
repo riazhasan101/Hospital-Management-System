@@ -105,8 +105,8 @@ jobs:
           set -euo pipefail
           SSH="ssh -i $HOME/.ssh/id_deploy -p ${{ vars.SSH_PORT || 22 }} ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
           # settings for compose, quoted for the remote shell; the compose file itself goes in on stdin
-          ENVS=$(printf 'IMAGE_PREFIX=%q TAG=%q NIROG_DEMO=%q NIROG_ADMIN_PASSWORD=%q NIROG_ADMIN_PIN=%q' \
-                 "$HUB_USER" "$GITHUB_SHA" "$DEMO" "$ADMIN_PASSWORD" "$ADMIN_PIN")
+          ENVS=$(printf 'IMAGE_PREFIX=%q TAG=%q NIROG_DEMO=%q NIROG_ADMIN_PASSWORD=%q NIROG_ADMIN_PIN=%q DOMAIN=%q' \
+                 "$HUB_USER" "$GITHUB_SHA" "$DEMO" "$ADMIN_PASSWORD" "$ADMIN_PIN" "$DOMAIN")
           printf '%s' "$HUB_TOKEN" | $SSH "docker login -u $(printf %q "$HUB_USER") --password-stdin >/dev/null"
           $SSH "docker network inspect edge >/dev/null" || { echo "::error::network edge missing: the masjid-time Caddy creates it (Doctorly repo, docs/DEPLOY.md §9)"; exit 1; }
           $SSH "$ENVS docker compose -f - up -d --pull always --remove-orphans --wait --wait-timeout 180" < deploy/compose.prod.yml || DEPLOY_FAILED=1

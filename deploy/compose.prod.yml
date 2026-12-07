@@ -19,6 +19,7 @@ services:
       NIROG_ADMIN_PIN: ${NIROG_ADMIN_PIN:-}
       NIROG_SESSION_IDLE_MIN: ${NIROG_SESSION_IDLE_MIN:-30}
       NIROG_UTC_OFFSET_MIN: "360"
+      NIROG_PUBLIC_URL: https://${DOMAIN:-hms.rizotic.com}     # report links in SMS and QR codes, unless Settings has its own
     volumes:
       - data:/data
     restart: unless-stopped

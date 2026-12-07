@@ -219,15 +219,15 @@ def test_catalogue_edits_never_change_old_invoices(fresh):
     x = next(d for d in state(mgr)['dx'] if d['id'] == new)
     assert x['due'] == 750 and x['items'][0]['t']['name'] == 'CBC (new)' and x['items'][0]['t']['params'][0]['ref']['f'] == [5, 9]
     # a new test with a text and a numeric parameter, then switched off
-    ok = act(admin, 'testSave', isNew=True, code='hba1c', name='HbA1c', dept='Biochemistry', price=1000, sample='EDTA blood',
+    ok = act(admin, 'testSave', isNew=True, code='a1cx', name='HbA1c', dept='Biochemistry', price=1000, sample='EDTA blood',
              params=[dict(k='a1c', name='HbA1c', unit='%', loM=4, hiM=5.6), dict(k='note', name='Comment', type='text', **{'def': 'Good control.'})])
-    assert ok.status_code == 200 and state(mgr)['tests']['HBA1C']['params'][0]['ref'] == {'m': [4, 5.6], 'f': [4, 5.6]}
-    assert act(admin, 'testSave', isNew=True, code='HBA1C', name='x', dept='x', price=1, params=params).status_code == 400   # code taken
+    assert ok.status_code == 200 and state(mgr)['tests']['A1CX']['params'][0]['ref'] == {'m': [4, 5.6], 'f': [4, 5.6]}
+    assert act(admin, 'testSave', isNew=True, code='A1CX', name='x', dept='x', price=1, params=params).status_code == 400   # code taken
     assert act(admin, 'testSave', code='RBS', name='RBS', dept='Biochemistry', price=150, params=[dict(k='glu', name='Glucose', loM=9, hiM=4)]).status_code == 400
-    dx3 = act(mgr, 'dxCreate', patient='A1c', codes=['HBA1C'], paid=1000).get_json()['result']
-    assert act(admin, 'testSave', code='HBA1C', name='HbA1c', dept='Biochemistry', price=1000, active=False, sample='EDTA blood',
+    dx3 = act(mgr, 'dxCreate', patient='A1c', codes=['A1CX'], paid=1000).get_json()['result']
+    assert act(admin, 'testSave', code='A1CX', name='HbA1c', dept='Biochemistry', price=1000, active=False, sample='EDTA blood',
                params=[dict(k='a1c', name='HbA1c', unit='%', loM=4, hiM=5.6)]).status_code == 200
-    assert act(mgr, 'dxCreate', patient='B', codes=['HBA1C']).status_code == 400                         # switched off for new invoices
+    assert act(mgr, 'dxCreate', patient='B', codes=['A1CX']).status_code == 400                         # switched off for new invoices
     bc = next(d for d in state(lab)['dx'] if d['id'] == dx3)['items'][0]['bc']
     assert act(lab, 'dxSample', id=dx3, bc=bc, st='collected').status_code == 200                       # the old one still goes through
     assert act(lab, 'dxResult', id=dx3, bc=bc, val={'a1c': '6.1', 'note': 'ok'}).status_code == 200
@@ -811,3 +811,141 @@ def test_interaction_warnings(fresh):
     assert pairs[('Tab. Losartan 50mg', 'Tab. Naproxen 500mg')] == 'moderate'     # NSAID + ARB
     assert w[0]['sev'] == 'major' and all(x['bn'] for x in w)
     assert doc.post('/api/rxcheck', json={'rx': ['Tab. Napa 500mg', 'Cap. Seclo 20mg']}).get_json()['warnings'] == []
+
+
+def lab_result(mgr, lab, cons, name, mobile, code, val, **verify):
+    """Bill one test, collect, enter a result and (when verify is given) release it. Returns (dx id, barcode, verify response)."""
+    dx = act(mgr, 'dxCreate', patient=name, mobile=mobile, codes=[code], paid=5000).get_json()['result']
+    bc = next(d for d in state(lab)['dx'] if d['id'] == dx)['items'][0]['bc']
+    act(lab, 'dxSample', id=dx, bc=bc, st='collected')
+    assert act(lab, 'dxResult', id=dx, bc=bc, val=val).status_code == 200
+    return dx, bc, act(cons, 'dxVerify', id=dx, bc=bc, **verify)
+
+
+def test_critical_values_and_delta_check(fresh):
+    admin, mgr, lab, cons, doc = client('admin'), client('manager'), client('lab'), client('consultant'), client('doctor')
+    hb = state(admin)['tests']['CBC']['params'][0]
+    assert hb['k'] == 'hb' and hb['crit'] == [7, 20]                                            # default limits filled in once
+    # a first result: nothing earlier to compare with, within limits
+    dx1, _, r = lab_result(mgr, lab, cons, 'Delta Person', '01811111111', 'CBC', {'hb': '13', 'wbc': '7', 'plt': '250', 'esr': '10'})
+    assert r.status_code == 200
+    # the same patient two days later: haemoglobin 13 → 6 is both critical and a big jump
+    dx2, bc2, r = lab_result(mgr, lab, cons, 'Delta Person', '01811111111', 'CBC', {'hb': '6', 'wbc': '7.2', 'plt': '240', 'esr': '12'})
+    assert r.status_code == 409 and r.get_json()['flags']['critical'][0]['k'] == 'hb'
+    chk = lab.get(f'/api/dxcheck/{dx2}/{bc2}').get_json()
+    assert chk['critical'][0]['v'] == 6 and chk['delta'][0]['prev'] == 13 and chk['delta'][0]['pct'] == -54 and chk['prevAt']
+    assert client('pharmacy').get(f'/api/dxcheck/{dx2}/{bc2}').status_code == 403
+    assert act(cons, 'dxVerify', id=dx2, bc=bc2, critNote='Told Dr. Kamrul by phone').status_code == 409   # delta still needs a yes
+    assert act(cons, 'dxVerify', id=dx2, bc=bc2, critNote='Told Dr. Kamrul by phone', deltaOk=True).status_code == 200
+    al = state(doc)['alerts']
+    assert {a['kind'] for a in al} == {'critical', 'delta'} and next(a for a in al if a['kind'] == 'critical')['note'] == 'Told Dr. Kamrul by phone'
+    assert 'alerts' not in state(mgr) and state(admin)['dash']['criticalToday'] == 1
+    assert any('CRITICAL value released' in a['m'][0] for a in state(admin)['aud'])
+    # the admin can change the limits; they must lie outside the normal range
+    p = dict(k='glu', name='Glucose (random)', unit='mmol/L', loM=4, hiM=7.8)
+    assert act(admin, 'testSave', code='RBS', name='Random Blood Sugar', dept='Biochemistry', price=150, sample='Fluoride blood', params=[{**p, 'critLo': 5}]).status_code == 400
+    assert act(admin, 'testSave', code='RBS', name='Random Blood Sugar', dept='Biochemistry', price=150, sample='Fluoride blood', params=[{**p, 'critLo': 3, 'critHi': 22}]).status_code == 200
+    assert state(admin)['tests']['RBS']['params'][0]['crit'] == [3, 22]
+    _, _, r = lab_result(mgr, lab, cons, 'Sugar Low', '01822222222', 'RBS', {'glu': '2.1'})
+    assert r.status_code == 409
+    c = sqlite3.connect(os.environ['NIROG_DB'])
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute('DELETE FROM lab_alert')
+    c.close()
+
+
+def test_report_page_trend_graph(fresh):
+    admin, mgr, lab, cons, anon = client('admin'), client('manager'), client('lab'), client('consultant'), client()
+    for v in ('6.9', '7.4', '8.1'):
+        dx, _, r = lab_result(mgr, lab, cons, 'Sugar Trend', '01833333333', 'HBA1C', {'hba1c': v}, deltaOk=True)
+        assert r.status_code == 200
+    token = next(d for d in state(admin)['dx'] if d['id'] == dx)['token']
+    t = anon.get(f'/api/public/report/{token}').get_json()['trend']
+    assert t[0]['code'] == 'HBA1C' and [p['v'] for p in t[0]['params'][0]['points']] == [6.9, 7.4, 8.1] and t[0]['params'][0]['ref'] == [4, 5.6]
+
+
+def test_home_sample_collection(fresh):
+    admin, mgr, lab, doc, anon = client('admin'), client('manager'), client('lab'), client('doctor'), client()
+    info = anon.get('/api/public/tests').get_json()
+    assert any(t['code'] == 'CBC' for t in info['tests']) and 'morning' in info['slots']
+    day = info['today']
+    book = lambda **b: anon.post('/api/public/home', json={'name': 'Home Patient', 'mobile': '01844444444', 'address': 'House 5, Road 2, Savar', 'day': day, 'slot': 'morning', 'tests': ['CBC', 'NOPE'], **b})  # noqa: E731
+    assert book(mobile='123').status_code == 400 and book(day='2000-01-01').status_code == 400 and book(address='').status_code == 400
+    r = book()
+    assert r.status_code == 200 and r.get_json()['ref'] == 'H-0001'
+    h = state(lab)['home'][0]
+    assert h['tests'] == ['CBC'] and h['status'] == 'new' and h['mobile'] == '8801844444444' and 'home' not in state(doc)
+    assert state(admin)['dash']['homeNew'] == 1
+    assert act(doc, 'homeVisit', id=h['id'], status='assigned', staff='Rafiq').status_code == 403
+    assert act(mgr, 'homeVisit', id=h['id'], status='assigned').status_code == 400                       # who goes?
+    assert act(mgr, 'homeVisit', id=h['id'], status='assigned', staff='Rafiq').status_code == 200
+    log = state(admin)['sms']['log']
+    assert 'Rafiq' in log[0]['body'] and log[0]['kind'] == 'home' and 'H-0001' in log[1]['body']
+    dx = act(mgr, 'dxCreate', patient='Home Patient', mobile='01844444444', codes=['CBC'], paid=0).get_json()['result']
+    assert act(lab, 'homeVisit', id=h['id'], status='collected', dxId='D-9999').status_code == 400
+    assert act(lab, 'homeVisit', id=h['id'], status='collected', dxId=dx).status_code == 200
+    assert state(lab)['home'][0]['dx'] == dx
+    nirog.fails.clear()
+    assert [book().status_code for _ in range(6)][-1] == 429
+
+
+def test_owner_daily_summary_sms(fresh, monkeypatch):
+    admin, mgr = client('admin'), client('manager')
+    assert act(mgr, 'dailySettings', on=True, mobile='01711000000').status_code == 403
+    assert act(admin, 'dailySettings', on=True, mobile='12345').status_code == 400
+    assert act(admin, 'dailySettings', on=True, mobile='01711000000', hour=0).status_code == 200
+    s = state(admin)['daily']
+    assert s['on'] and s['hour'] == 0 and 'income' in s['preview'] and 'Patients' in s['preview']['en']
+    assert nirog.daily_tick() is True and nirog.daily_tick() is False                                 # once a day
+    m = state(admin)['sms']['log'][0]
+    assert m['kind'] == 'daily' and m['to'] == '8801711000000' and '৳' in m['body'] and not any(p in m['body'] for p in ('Rokeya', 'Karim'))
+    r = act(admin, 'dailySend')
+    assert r.status_code == 200 and 'income' in r.get_json()['result'][0]
+
+
+def test_video_consultation(fresh):
+    admin, mgr, pat, doc = client('admin'), client('manager'), client('patient'), client('doctor')
+    no = act(pat, 'bookSelf', doc=2, video=True).get_json()['result']
+    link = state(pat)['meVideo']['2']
+    assert link.startswith('https://meet.jit.si/Nirog-') and len(link) > 35
+    assert state(admin)['doctors'][1]['videoNos'] == [no] and 'videoNos' not in state(pat)['doctors'][1]
+    assert any(link in m['body'] for m in state(admin)['sms']['log'])
+    assert act(admin, 'videoSettings', on=True, base='http://x').status_code == 400
+    assert act(admin, 'videoSettings', on=False).status_code == 200
+    assert act(mgr, 'book', doc=1, name='Video Off', mobile='01855555555', video=True).status_code == 400
+    assert act(admin, 'videoSettings', on=True, base='https://video.example.org/').status_code == 200
+    assert act(mgr, 'book', doc=1, name='Video On', mobile='01855555555', video=True).status_code == 200
+    d1 = state(doc)['doctors'][0]
+    while d1['c'] < d1['l']:
+        act(mgr, 'next', doc=1)
+        d1 = state(doc)['doctors'][0]
+    assert d1['curVideo'].startswith('https://video.example.org/Nirog-')
+
+
+def test_health_summary_for_doctor_and_patient(fresh):
+    admin, doc, pat, lab, anon = client('admin'), client('doctor'), client('patient'), client('lab'), client()
+    pid = next(p['id'] for p in admin.get('/api/patients?q=Rokeya').get_json()['patients'])
+    s = doc.get(f'/api/summary/{pid}').get_json()
+    assert s['patient']['name'] == 'Rokeya Begum' and {'meds', 'diagnoses', 'prescriptions', 'reports', 'abnormal', 'counts'} <= set(s)
+    assert lab.get(f'/api/summary/{pid}').status_code == 403 and anon.get(f'/api/summary/{pid}').status_code == 401
+    m = pat.get('/api/my/summary').get_json()
+    assert m['patient']['code'] and 'prescriptions' in m and doc.get('/api/my/summary').status_code == 403
+    c = sqlite3.connect(os.environ['NIROG_DB'])
+    assert c.execute("SELECT count(*) FROM audit WHERE kind='view' AND en LIKE 'Opened health summary%'").fetchone()[0] == 1
+    c.close()
+
+
+def test_analyser_automatic_take_in(fresh):
+    admin, lab, mgr = client('admin'), client('lab'), client('manager')
+    assert act(admin, 'analyserSave', name='Auto Chem', auto=True).status_code == 200
+    a = state(admin)['analysers'][0]
+    assert a['auto']
+    x = act(mgr, 'dxCreate', patient='Auto Patient', codes=['RBS'], paid=150).get_json()['result']
+    bc = next(d for d in state(lab)['dx'] if d['id'] == x)['items'][0]['bc']
+    r = client().post(f"/api/analyser/{a['token']}", json={'barcode': bc, 'results': {'GLU': '6.2'}})
+    assert r.get_json()['applied'] == 0 and state(lab)['analyserQ'][0]['bc'] == bc          # sample not collected yet: waits
+    act(lab, 'dxSample', id=x, bc=bc, st='collected')
+    r = client().post(f"/api/analyser/{a['token']}", json={'barcode': bc, 'results': {'GLU': '6.4'}})
+    assert r.get_json()['applied'] == 1
+    it = next(d for d in state(lab)['dx'] if d['id'] == x)['items'][0]
+    assert it['val']['glu'] == '6.4' and it['entered'] and not it['verified']                 # a consultant still releases it

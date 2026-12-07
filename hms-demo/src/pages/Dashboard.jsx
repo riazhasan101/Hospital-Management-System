@@ -63,7 +63,12 @@ export default function Dashboard() {
     [L('In queue now', 'এখন কিউতে'), inQueue, '/app/reception'],
     [L('Admitted now', 'এখন ভর্তি'), s.admissions.length, '/app/beds'],
     [L('SMS sent', 'SMS গেছে'), d.smsToday, '/app/settings'],
+    [L('Critical values', 'ক্রিটিক্যাল ভ্যালু'), d.criticalToday || 0, '/app/laboratory', d.criticalToday > 0],
+    [L('Delta-check warnings', 'ডেল্টা চেক সতর্কতা'), d.deltaToday || 0, '/app/laboratory', d.deltaToday > 0],
+    [L('Home collections today', 'আজ হোম কালেকশন'), d.homeToday || 0, '/app/home'],
+    [L('New home bookings', 'নতুন হোম বুকিং'), d.homeNew || 0, '/app/home', d.homeNew > 0],
   ];
+  const crit = (s.alerts || []).filter((a) => a.kind === 'critical').slice(0, 3);
   const money = (v) => L.money(v);
   const cur = t ? t.cur : null; const cmp = t?.cmp || null;
   const fit = (arr) => (t && cmp ? t.labels.map((_, i) => (i < arr.length ? arr[i] : NaN)) : null);
@@ -110,6 +115,12 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {crit.length > 0 && (
+        <Link to="/app/laboratory" className="dx-crit">
+          <b>⚠ {L('Critical values released recently', 'সম্প্রতি রিলিজ হওয়া ক্রিটিক্যাল ভ্যালু')}</b>
+          {crit.map((a) => <span key={a.id}>{a.patient} · {a.detail.map((x) => `${x.name} ${x.v}`).join(', ')} · {L('told', 'জানানো')}: {a.note}</span>)}
+        </Link>
+      )}
       <div className="dx-kpis">
         <Glass className="dx-kpi">
           <span>{L('Patients today', 'আজকের রোগী')}</span>
