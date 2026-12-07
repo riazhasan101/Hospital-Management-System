@@ -988,12 +988,14 @@ def test_rich_demo_fills_every_screen(fresh):
         assert state(admin)['dx'] and state(lab)['dx']
         a = admin.get('/api/analytics?days=365').get_json()
         assert a['totals']['income'] > 0 and a['totals']['expense'] > 0 and a['totals']['orders'] > 1000 and a['depts']
-        pid = nirog.one("SELECT patient_id FROM consult WHERE status='final' GROUP BY patient_id HAVING count(*)>2 LIMIT 1")['patient_id']
+        with nirog.app.app_context():
+            pid = nirog.one("SELECT patient_id FROM consult WHERE status='final' GROUP BY patient_id HAVING count(*)>2 LIMIT 1")['patient_id']
         h = doc.get(f'/api/patients/{pid}').get_json()
         assert h['patient']['chronic'] and len(h['vitals']) > 2
         assert admin.get(f'/api/reports?from={nirog.day_plus(-30)}&to={nirog.today()}').status_code == 200
         nirog.init_db()                                                                # runs once only
-        assert nirog.one("SELECT count(*) n FROM meta WHERE k='demo_rich'")['n'] == 1
+        with nirog.app.app_context():
+            assert nirog.one("SELECT count(*) n FROM meta WHERE k='demo_rich'")['n'] == 1
     finally:
         nirog.RICH_DEMO = False
         nirog.init_db(reset=True)
