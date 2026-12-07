@@ -2,7 +2,7 @@
 .lg-page{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;background:var(--side)}
 .lg-photo{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:40px;color:var(--side-text);
   background:linear-gradient(180deg,color-mix(in srgb,var(--side) 30%,transparent) 0%,transparent 35%,color-mix(in srgb,var(--side) 75%,transparent) 100%),
-    linear-gradient(90deg,transparent 60%,color-mix(in srgb,var(--side) 55%,transparent) 100%),url(/img/diag-login.jpg) 32% center/cover no-repeat}
+    linear-gradient(90deg,transparent 60%,color-mix(in srgb,var(--side) 55%,transparent) 100%),image-set(url(/img/diag-login.webp) type("image/webp"),url(/img/diag-login.jpg) type("image/jpeg")) 32% center/cover no-repeat,url(data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADwAwCdASoYABAAPu1iqU2ppaOiMAgBMB2JYwC06CPs/poKh7vtNmtYAP4lrgTfUAtqIOhIC36OQoyzRQ/BQEnQ7h/G3aIGiHPC8fKsN7weqQxrBnwDmJSPTdFh+kBwe0VUU1GA90NJ7b2CtHzj655qd/UBDayu1s/xHCgu1vD6ha4AAAA=) 32% center/cover no-repeat}
 .lg-brand{display:flex;align-items:center;gap:12px;color:var(--side-text);text-decoration:none;font-family:var(--font-display);font-weight:800;font-size:22px;
   align-self:flex-start;padding:10px 16px 10px 10px;border-radius:16px;background:color-mix(in srgb,var(--side) 55%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .lg-brand span{display:flex;flex-direction:column;line-height:1.1}

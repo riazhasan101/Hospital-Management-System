@@ -27,7 +27,7 @@
 /* hero: a diagnostic-lab photo under a deep green tint, text on the left (the technician stands on the right of the photo) */
 .ld-hero{position:relative;min-height:calc(100vh - 60px);display:flex;align-items:center;color:var(--side-text);padding:80px 20px 90px;overflow:hidden;
   background:linear-gradient(90deg,color-mix(in srgb,var(--side) 94%,transparent) 0%,color-mix(in srgb,var(--side) 80%,transparent) 42%,color-mix(in srgb,var(--side) 25%,transparent) 75%,color-mix(in srgb,var(--side) 10%,transparent) 100%),
-    linear-gradient(0deg,color-mix(in srgb,var(--side) 70%,transparent) 0%,transparent 35%),url(/img/diag-hero.jpg) 70% center/cover no-repeat}
+    linear-gradient(0deg,color-mix(in srgb,var(--side) 70%,transparent) 0%,transparent 35%),image-set(url(/img/diag-hero.webp) type("image/webp"),url(/img/diag-hero.jpg) type("image/jpeg")) 70% center/cover no-repeat,url(data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAADQAwCdASoYABAAPu1iqU2ppaOiMAgBMB2JZwAAT9b4KqhaYds/KIAA/u1k7h5vgVWUuRxigyRHWtGhfhXup6DCGFJzHbr5uJi7ZGr+AxCWjFON9BNhx5CRSnmZ7Xw95kg32ybItT0OqFegIdA+uLd1zHqukNch4LuLh0XBJBIqDGLfxA6q53RO19I8khQ+ku8LOwg4quOpwAAA) 70% center/cover no-repeat}
 .ld-hero-in{position:relative;z-index:1;width:100%;max-width:1160px;margin:0 auto}
 .ld-copy{max-width:660px}
 .ld-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--side-active);
@@ -93,7 +93,7 @@
 @media (max-width:960px){
   .ld-nav nav{display:none}
   .ld-nav-end{margin-left:auto}
-  .ld-hero{padding:56px 20px 64px;min-height:auto;background:linear-gradient(180deg,color-mix(in srgb,var(--side) 78%,transparent),color-mix(in srgb,var(--side) 92%,transparent)),url(/img/diag-hero.jpg) 72% center/cover no-repeat}
+  .ld-hero{padding:56px 20px 64px;min-height:auto;background:linear-gradient(180deg,color-mix(in srgb,var(--side) 78%,transparent),color-mix(in srgb,var(--side) 92%,transparent)),image-set(url(/img/diag-hero-sm.webp) type("image/webp"),url(/img/diag-hero.jpg) type("image/jpeg")) 72% center/cover no-repeat,url(data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAADQAwCdASoYABAAPu1iqU2ppaOiMAgBMB2JZwAAT9b4KqhaYds/KIAA/u1k7h5vgVWUuRxigyRHWtGhfhXup6DCGFJzHbr5uJi7ZGr+AxCWjFON9BNhx5CRSnmZ7Xw95kg32ybItT0OqFegIdA+uLd1zHqukNch4LuLh0XBJBIqDGLfxA6q53RO19I8khQ+ku8LOwg4quOpwAAA) 72% center/cover no-repeat}
   .ld-tiles{grid-template-columns:repeat(2,1fr)}
   .ld-features,.ld-steps{grid-template-columns:1fr 1fr}
 }
