@@ -1,6 +1,6 @@
 /* ---------- shell: drawer navigation ---------- */
 .shell{--side-w:72px;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);height:100%;background:var(--bg);transition:grid-template-columns .18s}
-.shell-sidebar{cursor:default;background:var(--side);color:var(--side-text);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.shell-sidebar{position:relative;cursor:default;background:var(--side);color:var(--side-text);display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .shell-brand{display:flex;align-items:center;gap:10px;height:64px;padding:0 18px;font-family:var(--font-display);font-weight:700;font-size:20px;white-space:nowrap;flex:none}
 .shell-brand-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#8cc63f,#6aa82e);flex:none;display:grid;place-items:center;color:#05301c;font-size:16px}
 .shell-nav{flex:1;overflow-y:auto;padding:6px 10px 14px;scrollbar-width:thin;scrollbar-color:var(--side-2) transparent}
@@ -13,14 +13,18 @@
 .shell-link.active::before{content:'';position:absolute;left:-10px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:#8cc63f}
 .shell-sidebar-foot{padding:12px 18px 16px;font-size:12.5px;color:var(--side-soft);border-top:1px solid rgba(255,255,255,.08);flex:none}
 .shell-sidebar-foot a{color:var(--side-text);text-decoration:underline}
-/* the menu is an icon rail; the menu button opens it as a drawer with every label, over the page */
+/* the menu is an icon rail; the arrow, the menu button or resting the mouse on it widens it to every label, and the page moves over (on a phone it slides over the page) */
 .shell:not(.open) .shell-group-label,.shell:not(.open) .shell-link span,.shell:not(.open) .shell-sidebar-foot,.shell:not(.open) .shell-brand b{display:none}
 .shell:not(.open) .shell-link{justify-content:center;padding:11px 0}
 .shell:not(.open) .shell-brand{padding:0;justify-content:center}
 .shell:not(.open) .shell-group{margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.07)}
 .shell:not(.open) .shell-link.active::before{left:0}
-.shell.open .shell-sidebar{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:30;box-shadow:var(--shadow);animation:drawer-in .18s ease-out}
-.shell.open .shell-overlay{display:block;position:fixed;inset:0;background:rgba(11,9,25,.45);z-index:25;animation:fade-in .18s}
+.shell.open{--side-w:264px}
+.shell-sidebar{transition:width .18s}
+.shell-edge{position:absolute;top:76px;right:6px;z-index:2;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.18);background:var(--side-2);color:var(--side-text);cursor:pointer;opacity:.85}
+.shell-edge:hover{opacity:1;background:#8cc63f;color:#05301c}
+.shell:not(.open) .shell-edge{right:3px;width:18px;height:18px;animation:edge-nudge 2.4s ease-in-out 3}
+@keyframes edge-nudge{0%,70%,100%{transform:none}80%{transform:translateX(3px)}90%{transform:none}}
 @keyframes drawer-in{from{transform:translateX(-24px);opacity:.6}to{transform:none;opacity:1}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 .shell:not(.open) .shell-sidebar{cursor:pointer}
@@ -273,6 +277,9 @@ input::placeholder,textarea::placeholder{color:var(--text-soft);opacity:.8}
   .shell{grid-template-columns:minmax(0,1fr)}
   .shell-main{grid-column:1}
   .shell:not(.open) .shell-sidebar{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:30;transform:translateX(-100%)}
+  .shell.open .shell-sidebar{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:30;box-shadow:var(--shadow);animation:drawer-in .18s ease-out}
+  .shell.open .shell-overlay{display:block;position:fixed;inset:0;background:rgba(11,9,25,.45);z-index:25;animation:fade-in .18s}
+  .shell-edge{display:none}
   .shell-topbar{padding:0 12px;gap:8px}
   .shell-search,.shell-user span{display:none}
   .shell-content{padding:16px 14px 36px}

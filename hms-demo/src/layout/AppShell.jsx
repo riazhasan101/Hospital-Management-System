@@ -16,7 +16,9 @@ export function RequireAuth({ children }) {
 function Shell() {
   const { role, big, sim, user, demo, theme } = useStore();
   const L = useL();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false);       // opened by a click: stays until closed
+  const [peek, setPeek] = useState(false);       // opened by resting the mouse on the rail: closes when the mouse leaves
+  const wide = () => window.matchMedia('(min-width:901px) and (hover:hover)').matches;
   const [term, setTerm] = useState('');
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -38,11 +40,16 @@ function Shell() {
   const initials = user.name.split(/\s+/).filter((w) => !/^dr\.?$/i.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
   return (
-    <div className={`shell${open ? ' open' : ''}`}>
+    <div className={`shell${open || peek ? ' open' : ''}${peek && !open ? ' peek' : ''}`}>
       {/* clicking the rail anywhere but on an icon opens the full menu */}
-      <aside className="shell-sidebar" aria-label={L('Menu', 'মেনু')} onClick={(e) => { if (!open && !e.target.closest('a')) setOpen(true); }}>
+      <aside className="shell-sidebar" aria-label={L('Menu', 'মেনু')} onClick={(e) => { if (!open && !e.target.closest('a,button')) { setOpen(true); setPeek(false); } }}
+        onMouseEnter={() => { if (!open && wide()) setPeek(true); }} onMouseLeave={() => setPeek(false)}>
+        {/* the arrow on the rail's edge says the menu opens wider */}
+        <button className="shell-edge" onClick={() => { setOpen(!open); setPeek(false); }} aria-expanded={open} aria-label={open ? L('Close the menu', 'মেনু বন্ধ করুন') : L('Open the full menu', 'পুরো মেনু খুলুন')} title={open ? L('Close the menu', 'মেনু বন্ধ করুন') : L('Open the full menu', 'পুরো মেনু খুলুন')}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={open || peek ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /></svg>
+        </button>
         <div className="shell-brand">{HOSPITAL.logo ? <><img className="shell-logo" src={HOSPITAL.logo} alt={HOSPITAL.short[0]} /><img className="shell-emblem" src="/emblem.png" alt="" /></> : <><span className="shell-brand-mark">{(HOSPITAL.short[0] || 'N').slice(0, 1)}</span><b>{L.p(HOSPITAL.short)}</b></>}
-          {open && <button className="icon-btn shell-close" onClick={() => setOpen(false)} aria-label={L('Close the menu', 'মেনু বন্ধ করুন')} title={L('Close the menu', 'মেনু বন্ধ করুন')}><Icon name="menu" /></button>}
+          {open && <button className="icon-btn shell-close" onClick={() => { setOpen(false); setPeek(false); }} aria-label={L('Close the menu', 'মেনু বন্ধ করুন')} title={L('Close the menu', 'মেনু বন্ধ করুন')}><Icon name="menu" /></button>}
         </div>
         <nav className="shell-nav">
           {NAV_GROUPS.map((group) => {
@@ -52,7 +59,7 @@ function Shell() {
               <div className="shell-group" key={group.label[0]}>
                 <div className="shell-group-label">{L.p(group.label)}</div>
                 {mine.map((item) => (
-                  <NavLink key={item.key} to={item.path} end={item.path === '/app'} onClick={() => setOpen(false)} title={L.p(item.label)}
+                  <NavLink key={item.key} to={item.path} end={item.path === '/app'} onClick={() => { setOpen(false); setPeek(false); }} title={L.p(item.label)}
                     className={({ isActive }) => `shell-link${isActive ? ' active' : ''}`}>
                     <Icon name={group.label[0] === 'Planned' ? 'planned' : item.key} /><span>{L.p(item.label)}</span>
                   </NavLink>
