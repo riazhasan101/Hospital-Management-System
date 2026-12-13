@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 
 const PREFS = 'nirog-prefs';
-const EMPTY = { doctors: [], log: [], inv: [], dx: [], med: [], beds: [], prio: [], aud: [], rec: [], alerts: [], home: [], meVideo: {}, users: [], me: {}, tests: {}, served: 0, phSales: 0, kpi: { today: 0, due: 0 }, channel: 'App', shift: { expected: 0, since: 0 }, collections: [], closes: [], consults: {}, stock: [], stockUse: [], analyserQ: [], analysers: [], rxq: [], followups: [], today: '', admissions: [], ot: [], discharged: [], sms: { enabled: false, url: '', method: 'GET', hasKey: false, okText: '', lang: 'bn', kinds: [], log: [] } };
+const EMPTY = { referrers: [], doctors: [], log: [], inv: [], dx: [], med: [], beds: [], prio: [], aud: [], rec: [], alerts: [], home: [], meVideo: {}, users: [], me: {}, tests: {}, served: 0, phSales: 0, kpi: { today: 0, due: 0 }, channel: 'App', shift: { expected: 0, since: 0 }, collections: [], closes: [], consults: {}, stock: [], stockUse: [], analyserQ: [], analysers: [], rxq: [], followups: [], today: '', admissions: [], ot: [], discharged: [], sms: { enabled: false, url: '', method: 'GET', hasKey: false, okText: '', lang: 'bn', kinds: [], log: [] } };
 
 let prefs = { lang: 'bn', big: false, thermal: false, rail: false, theme: typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };
 try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { /* first run */ }
@@ -150,6 +150,15 @@ export const A = {
   patient: (id) => get('/patients/' + id),
   consult: (id) => get('/consult/' + id),
   referralRate: (ref, rate) => act('referralRate', { ref, rate }),
+  referrerSave: (o) => act('referrerSave', o),
+  referralRuleSave: (o) => act('referralRuleSave', o),
+  referralPay: (o) => act('referralPay', o),
+  referralRecalc: (o) => act('referralRecalc', o),
+  dxReferrer: (id, ref, reason) => act('dxReferrer', { id, ref, reason }),
+  referrals: (from, to) => get(`/referrals?from=${from}&to=${to}`),
+  referralStatement: (id, from, to) => get(`/referrals/${id}?from=${from}&to=${to}`),
+  resultFileAdd: (o) => act('resultFileAdd', o),
+  resultFileWithdraw: (id, bc, file, reason) => act('resultFileWithdraw', { id, bc, file, reason }),
   trendFor: (bc) => get('/trend?bc=' + encodeURIComponent(bc)),
   trends: (patient) => get('/trend?patient=' + patient),
   docUpload: (o) => act('docUpload', o),

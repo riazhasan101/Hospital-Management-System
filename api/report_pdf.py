@@ -9,7 +9,7 @@ import time
 
 from reportlab.graphics.barcode import qrencoder
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.utils import simpleSplit
+from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -54,8 +54,8 @@ def flag(p, value, sex):
     return 'L' if v < lo else 'H' if v > hi else ''
 
 
-def build(r):
-    """r: the dict made by app.report_data()."""
+def build(r, images=None):
+    """r: the dict made by app.report_data(); images: {file id: bytes} of pictures attached as results, printed on pages after the report."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"Report {r['id']} - {tx(r['patient'])}")
@@ -196,6 +196,13 @@ def build(r):
                     pass
                 c.setStrokeColor('#e9eee9'); c.setLineWidth(0.5); c.line(L, y - 5, R, y - 5)
                 y -= 17
+            for fa in it.get('files', []):          # the same lines as ReportSheet.jsx
+                if y < 90:
+                    y = new_page()
+                kind = 'PDF, given with this report' if fa['mime'] == 'application/pdf' else 'picture, on a page after this report'
+                c.setFont(BOLD, 9); c.setFillColor(VIOLET); c.drawString(L, y, 'Attached')
+                c.setFont(REG, 9); c.setFillColor(INK); c.drawString(L + 60, y, tx(f"{fa['label']}  ({kind})")[:100])
+                y -= 15
             y -= 10
     if y < 170:
         y = new_page()
@@ -209,5 +216,25 @@ def build(r):
     c.setFont(REG, 7); c.setFillColor(SOFT)
     c.drawString(L, y - 44, 'H = above the reference range, L = below it. Results should be read together with the clinical picture.')
     c.drawString(L, y - 54, 'This report was approved electronically; its authenticity can be checked with the verification code.')
-    footer(); c.save()
+    footer()
+    for it in r['items']:
+        for fa in it.get('files', []):
+            data = (images or {}).get(fa['id'])
+            if not data:
+                continue
+            c.showPage(); page[0] += 1
+            y = header()
+            c.setFont(BOLD, 10.5); c.setFillColor(INK); c.drawString(L, y, tx(f"{it['t']['name']} - {fa['label']}")[:80])
+            c.setFont(REG, 7.5); c.setFillColor(SOFT); c.drawRightString(R, y, tx(f"{r['patient']} | Invoice {r['id']} | No. {it['bc']}")[:70])
+            try:
+                img = ImageReader(io.BytesIO(data))
+                iw, ih = img.getSize()
+                bw, bh = R - L, y - 14 - 60
+                sc = min(bw / iw, bh / ih)
+                w, h = iw * sc, ih * sc
+                c.drawImage(img, L + (bw - w) / 2, y - 14 - h, width=w, height=h)
+            except Exception:
+                c.setFont(REG, 9); c.setFillColor(INK); c.drawString(L, y - 30, 'This picture could not be printed here; it is in the download with this report.')
+            footer()
+    c.save()
     return buf.getvalue()

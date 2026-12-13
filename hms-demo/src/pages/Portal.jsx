@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { A, useStore, useL, HOSPITAL } from '../store.js';
 import Icon from '../icons.jsx';
 import ReportSheet from './ReportSheet.jsx';
+import { kb } from './ResultFiles.jsx';
 import { ReportTrends } from './ResultTrend.jsx';
 
 function Top({ hospital }) {
@@ -65,14 +66,29 @@ export function PortalReport() {
   if (d.state !== 'ready') {
     return <div className="portal"><Top hospital={d.hospital} /><div className="portal-msg"><h1>{L.p(WAIT[d.state][0])}</h1><p className="muted">{d.patient}, {d.id}</p><p style={{ marginTop: 12 }}>{L.p(WAIT[d.state][1])}</p></div></div>;
   }
+  const files = d.report.items.flatMap((i) => (i.files || []).map((f) => ({ i, f })));
   return (
     <div className="portal">
       <Top hospital={d.hospital} />
       <div className="doc-tools no-print">
         <a className="btn lg" href={`/api/public/report/${token}/pdf`}><span style={{ width: 20, height: 20, display: 'inline-grid' }}><Icon name="download" /></span>{L('Download PDF', 'PDF ডাউনলোড')}</a>
+        {files.length > 0 && <a className="btn o lg" href={`/api/public/report/${token}/zip`}>{L('Download everything (ZIP)', 'সবকিছু ডাউনলোড (ZIP)')}</a>}
         <button className="btn o lg" onClick={() => window.print()}>{L('Print', 'প্রিন্ট')}</button>
       </div>
-      <ReportSheet r={d.report} qr={d.qr} />
+      {files.length > 0 && (
+        <div className="portal-files no-print">
+          <h2>{L('Files with this report', 'এই রিপোর্টের সাথে ফাইল')}</h2>
+          <ul className="file-list">
+            {files.map(({ i, f }) => (
+              <li key={f.id}>
+                <span><b>{i.t.name}</b> · {f.label} <small className="muted">· {f.mime === 'application/pdf' ? 'PDF' : L('picture', 'ছবি')} · {kb(f.size)}</small></span>
+                <a className="btn o" href={`/api/public/report/${token}/file/${f.id}?download=1`}>{L('Download', 'ডাউনলোড')}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ReportSheet r={d.report} qr={d.qr} fileUrl={(f) => `/api/public/report/${token}/file/${f.id}`} />
       <ReportTrends trend={d.trend} />
     </div>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { A, useStore, useL } from '../store.js';
 import { Page, Panel } from './ui.jsx';
 
@@ -10,35 +11,6 @@ function csv(name, rows) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-/** Admin: commission rate per referrer and what is owed for the period. */
-function RefRates({ rows, reload }) {
-  const L = useL();
-  const [v, setV] = useState({});
-  const list = rows.filter((x) => x.ref !== 'Self');
-  if (!list.length) return null;
-  const total = list.reduce((n, x) => n + (x.commission || 0), 0);
-  return (
-    <Panel title={L('Referral commission', 'রেফারেল কমিশন')} right={<b className="mono">{L.money(total)}</b>}>
-      <div className="scroll-x">
-        <table style={{ minWidth: 0 }}>
-          <thead><tr><th>{L('Referrer', 'রেফারার')}</th><th style={{ textAlign: 'right' }}>{L('Billed less discount', 'বিল − ডিসকাউন্ট')}</th><th>{L('Rate %', 'হার %')}</th><th style={{ textAlign: 'right' }}>{L('Commission', 'কমিশন')}</th></tr></thead>
-          <tbody>
-            {list.map((x) => (
-              <tr key={x.ref}>
-                <td>{x.ref}</td><td className="mono" style={{ textAlign: 'right' }}>{L.money(x.gross - x.discount)}</td>
-                <td><input className="inp sm" type="number" min="0" max="100" step="0.5" style={{ width: 80 }} value={v[x.ref] ?? x.rate} onChange={(e) => setV({ ...v, [x.ref]: e.target.value })}
-                  onBlur={async () => { if (v[x.ref] !== undefined && +v[x.ref] !== x.rate && await A.referralRate(x.ref, v[x.ref])) { setV({}); reload(); } }} /></td>
-                <td className="mono" style={{ textAlign: 'right' }}>{L.money(x.commission)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="note">{L('Set the rate once; it applies to every period. Visible to the admin only.', 'হার একবার ঠিক করুন; সব সময়ের জন্য প্রযোজ্য। শুধু অ্যাডমিন দেখেন।')}</p>
-    </Panel>
-  );
 }
 
 function Table({ title, rows, cols, file }) {
@@ -102,8 +74,11 @@ export default function Mis() {
             </div>
             <div className="grid-2">
               <Table title={L('Tests by department', 'ডিপার্টমেন্ট অনুযায়ী টেস্ট')} file="nirog-departments.csv" rows={r.depts} cols={[['dept', L('Department', 'ডিপার্টমেন্ট')], ['tests', L('Tests', 'টেস্ট'), 'num'], ['amount', L('Billed', 'বিল'), 'money']]} />
-              <Table title={L('Referred by', 'রেফার করেছেন')} file="nirog-referrals.csv" rows={r.referrals} cols={[['ref', L('Referrer', 'রেফারার')], ['invoices', L('Invoices', 'ইনভয়েস'), 'num'], ['gross', L('Billed', 'বিল'), 'money'], ['discount', L('Discount', 'ডিসকাউন্ট'), 'money']]} />
-              {s.role === 'admin' && <RefRates rows={r.referrals} reload={load} />}
+              <div className="stack">
+                <Table title={L('Referred by', 'রেফার করেছেন')} file="nirog-referrals.csv" rows={r.referrals.map((x) => ({ ref: x.ref, invoices: x.invoices, gross: x.gross, discount: x.discount, commission: x.commission }))}
+                  cols={[['ref', L('Referrer', 'রেফারার')], ['invoices', L('Invoices', 'ইনভয়েস'), 'num'], ['gross', L('Billed', 'বিল'), 'money'], ['discount', L('Discount', 'ডিসকাউন্ট'), 'money'], ['commission', L('Commission', 'কমিশন'), 'money']]} />
+                <p className="note"><Link to="/app/referrals">{L('Rates, payouts and statements → Referral commission', 'হার, পরিশোধ ও স্টেটমেন্ট → রেফারেল কমিশন')}</Link></p>
+              </div>
             </div>
             <div className="grid-2">
               <Table title={L('Tests', 'টেস্ট')} file="nirog-tests.csv" rows={r.tests} cols={[['code', L('Code', 'কোড')], ['name', L('Name', 'নাম')], ['count', L('Count', 'সংখ্যা'), 'num'], ['amount', L('Billed', 'বিল'), 'money']]} />

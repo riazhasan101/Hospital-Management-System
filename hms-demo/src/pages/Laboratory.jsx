@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { A, useStore, useL, testOf, flagOf, refRange, withCalc } from '../store.js';
 import { Page, Panel, Spark } from './ui.jsx';
+import ResultFiles from './ResultFiles.jsx';
 
 const clockOf = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 export const refText = (p, sex) => { const r = refRange(p, sex); return r ? `${r[0]} – ${r[1]}` : ''; };
@@ -129,6 +130,7 @@ export default function Laboratory() {
                   </div>
                 );
               })}
+              <ResultFiles x={open.x} i={open.i} canAttach={['admin', 'lab', 'cons'].includes(s.role)} admin={s.role === 'admin'} />
               {flags && !open.i.verified && (flags.critical.length > 0 || flags.delta.length > 0) && (
                 <div className="lab-warn">
                   {flags.critical.length > 0 && <p><b>⚠ {L('Critical value', 'ক্রিটিক্যাল ভ্যালু')}:</b> {flags.critical.map((c) => `${c.name} ${c.v} ${c.unit} (${c.high ? '>' : '<'} ${c.high ? c.hi : c.lo})`).join(', ')}. {L('Tell the doctor or the patient at once.', 'এখনই ডাক্তার বা রোগীকে জানান।')}</p>}
@@ -143,7 +145,7 @@ export default function Laboratory() {
                 </div>
               )}
               <div className="form-row" style={{ marginTop: 14 }}>
-                {canEnter && !open.i.verified && <button className="btn" onClick={() => A.dxResult(open.x.id, open.i.bc, val)}>{L('Save result', 'রেজাল্ট সেভ')}</button>}
+                {canEnter && !open.i.verified && testOf(open.i).params.length > 0 && <button className="btn" onClick={() => A.dxResult(open.x.id, open.i.bc, val)}>{L('Save result', 'রেজাল্ট সেভ')}</button>}
                 {canVerify && open.i.entered && !open.i.verified && <button className="btn g" disabled={!!ask && ((flags?.critical.length && !ask.critNote.trim()) || (flags?.delta.length && !ask.deltaOk))} onClick={verify}>✓ {ask ? L('Release with this note', 'এই নোটসহ রিলিজ') : L('Verify & release', 'ভেরিফাই ও রিলিজ')}</button>}
                 {ask && <button className="btn o" onClick={() => setAsk(null)}>{L('Not now', 'এখন না')}</button>}
                 {open.i.verified && <span className="badge verified">{L('Verified by', 'ভেরিফাই করেছেন')} {open.i.by}</span>}

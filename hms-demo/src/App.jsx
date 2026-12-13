@@ -29,6 +29,8 @@ import Followups from './pages/Followups.jsx';
 import RxPrint from './pages/RxPrint.jsx';
 import AdmissionPrint from './pages/AdmissionPrint.jsx';
 import Mis from './pages/Mis.jsx';
+import Referrals from './pages/Referrals.jsx';
+import ReferralStatement from './pages/ReferralStatement.jsx';
 import { PortalFind, PortalReport } from './pages/Portal.jsx';
 import HomeVisits, { HomeBook } from './pages/HomeCollection.jsx';
 import Analytics from './pages/Analytics.jsx';
@@ -52,6 +54,7 @@ export default function App() {
         <Route path="/labels/:id" element={<RequireAuth><Labels /></RequireAuth>} />
         <Route path="/rx/:id" element={<RequireAuth><RxPrint /></RequireAuth>} />
         <Route path="/admission/:id" element={<RequireAuth><AdmissionPrint /></RequireAuth>} />
+        <Route path="/referral/:id" element={<RequireAuth><ReferralStatement /></RequireAuth>} />
         <Route path="/app" element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="reception" element={<Reception />} />
@@ -75,6 +78,7 @@ export default function App() {
           <Route path="followups" element={<Followups />} />
           <Route path="rxlists" element={<RxLists />} />
           <Route path="mis" element={<Mis />} />
+          <Route path="referrals" element={<Referrals />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="workflow" element={<Workflow />} />
           <Route path=":moduleKey" element={<ModulePreview />} />

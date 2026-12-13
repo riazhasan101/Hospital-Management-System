@@ -644,10 +644,15 @@ def test_merge_duplicate_patients_and_referral_commission(fresh):
     assert all(p['id'] != drop['id'] for p in admin.get('/api/patients?q=Salma').get_json()['patients'])
     d = state(admin)
     assert admin.get(f"/api/patients/{keep['id']}").status_code == 200
-    assert act(admin, 'referralRate', ref='Dr. Nusrat Jahan', rate=10).status_code == 200
     day = d['today']
     rep = admin.get(f'/api/reports?from={day}&to={day}').get_json()
     row = [x for x in rep['referrals'] if x['ref'] == 'Dr. Nusrat Jahan'][0]
+    assert row['rate'] == 0 and row['commission'] == 0          # a name typed at billing becomes a referrer at 0% until the admin sets it
+    assert act(admin, 'referralRate', ref='Dr. Nusrat Jahan', rate=10).status_code == 200      # new invoices only ...
+    assert admin.get(f'/api/reports?from={day}&to={day}').get_json()['referrals'][0]['commission'] == 0
+    rid = row['referrerId']
+    assert act(admin, 'referralRecalc', referrer=rid, frm=day, to=day, reason='Rate agreed late').status_code == 200   # ... unless worked out again, with a reason
+    row = [x for x in admin.get(f'/api/reports?from={day}&to={day}').get_json()['referrals'] if x['ref'] == 'Dr. Nusrat Jahan'][0]
     assert row['rate'] == 10 and row['commission'] == round((row['gross'] - row['discount']) * 0.1)
     assert client('manager').get(f'/api/reports?from={day}&to={day}').status_code == 403                    # accounts are not for the front desk
 
@@ -999,3 +1004,162 @@ def test_rich_demo_fills_every_screen(fresh):
     finally:
         nirog.RICH_DEMO = False
         nirog.init_db(reset=True)
+
+
+def test_referral_commission_rules_payouts_and_statement(fresh):
+    admin, mgr, lab = client('admin'), client('manager'), client('lab')
+    rid = act(admin, 'referrerSave', name='Dr. Outside Referrer', kind='doctor', mobile='01800000000', rate=10).get_json()['result']
+    assert act(admin, 'referrerSave', name='dr. outside referrer').status_code == 400                       # one name, once
+    assert act(admin, 'referrerSave', name='X', rate=150).status_code == 400
+    assert act(mgr, 'referrerSave', name='Y').status_code == 403 and act(mgr, 'referralPay', referrer=rid, amount=1).status_code == 403
+    assert act(admin, 'referralRuleSave', referrer=rid, scope='test', k='ECG', mode='fixed', value=100).status_code == 200
+    assert act(admin, 'referralRuleSave', referrer=rid, scope='dept', k='Haematology', mode='pct', value=20).status_code == 200
+    assert act(admin, 'referralRuleSave', referrer=rid, scope='test', k='NOPE', value=5).status_code == 404
+    # the front desk picks the referrer by name and never sees rates or money
+    sm = state(mgr)
+    me = next(r for r in sm['referrers'] if r['id'] == rid)
+    assert 'rate' not in me and next(r for r in state(admin)['referrers'] if r['id'] == rid)['rate'] == 10
+    assert mgr.get('/api/referrals').status_code == 403 and mgr.get(f'/api/referrals/{rid}').status_code == 403
+    dx = act(mgr, 'dxCreate', patient='Ref Patient', mobile='01811111111', codes=['CBC', 'ECG', 'RBS'], discount=115, paid=500, referrerId=rid).get_json()['result']
+    # the discount is shared by price: CBC 540 x 20% = 108 (department rule), ECG fixed 100 (test rule), RBS 135 x 10% = 14 (own rate)
+    items = next(d for d in state(admin)['dx'] if d['id'] == dx)['items']
+    assert [i['comm'] for i in items] == [108, 100, 14]
+    assert all('comm' not in i for i in next(d for d in state(mgr)['dx'] if d['id'] == dx)['items'])
+    assert all('comm' not in i for i in next(d for d in state(lab)['dx'] if d['id'] == dx)['items'])
+    assert next(d for d in state(mgr)['dx'] if d['id'] == dx)['ref'] == 'Dr. Outside Referrer'
+    # a new rate is for new invoices; the old one keeps what it earned
+    assert act(admin, 'referrerSave', id=rid, name='Dr. Outside Referrer', rate=50).status_code == 200
+    day = state(admin)['today']
+    rows = admin.get(f'/api/referrals?from={day}&to={day}').get_json()['referrers']
+    me = next(r for r in rows if r['id'] == rid)
+    assert me['earned'] == 222 and me['balance'] == 222 and me['invoices'] == 1 and me['gross'] == 1150 and me['discount'] == 115 and len(me['rules']) == 2
+    # pay out: never more than owed, counted as the day's expense, kept for ever
+    assert act(admin, 'referralPay', referrer=rid, amount=300).status_code == 400
+    assert act(admin, 'referralPay', referrer=rid, amount=200, method='bkash', noteText='Nov').status_code == 200
+    rep = admin.get(f'/api/reports?from={day}&to={day}').get_json()
+    assert any(e['head'] == 'Referral commission' and e['amount'] == 200 for e in rep['expenses'])
+    assert next(r for r in rep['referrals'] if r['referrerId'] == rid)['commission'] == 222
+    st = admin.get(f'/api/referrals/{rid}?from={day}&to={day}').get_json()
+    assert st['opening'] == 0 and st['earned'] == 222 and st['paid'] == 200 and st['closing'] == 22 and st['invoices'][0]['id'] == dx
+    assert st['invoices'][0]['net'] == 1035 and st['payouts'][0]['method'] == 'bkash'
+    c = sqlite3.connect(os.environ['NIROG_DB'])
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute('UPDATE referral_payout SET amount=1')
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute('DELETE FROM referral_payout')
+    c.close()
+    # a name typed at the counter becomes a referrer at 0%; "Self" is nobody
+    dx2 = act(mgr, 'dxCreate', patient='Typed Ref', codes=['RBS'], paid=150, ref='  Dr.  Brand New ').get_json()['result']
+    new = next(r for r in state(admin)['referrers'] if r['name'] == 'Dr. Brand New')
+    assert new['rate'] == 0 and next(d for d in state(admin)['dx'] if d['id'] == dx2)['referrerId'] == new['id']
+    dx3 = act(mgr, 'dxCreate', patient='Walk In', codes=['RBS'], paid=150, ref='self').get_json()['result']
+    assert next(d for d in state(admin)['dx'] if d['id'] == dx3)['referrerId'] is None
+    # correcting the referrer of an invoice needs a reason and works the commission out again
+    assert act(admin, 'dxReferrer', id=dx3, referrerId=rid).status_code == 400
+    assert act(admin, 'dxReferrer', id=dx3, referrerId=rid, reason='Wrong at the counter').get_json()['result'] == 75     # RBS 150 at today's 50%
+    assert admin.get(f'/api/referrals?from={day}&to={day}').get_json()['referrers'][0]['balance'] >= 0
+    me = next(r for r in admin.get(f'/api/referrals?from={day}&to={day}').get_json()['referrers'] if r['id'] == rid)
+    assert me['earned'] == 297 and me['balance'] == 97
+    # a cancelled invoice earns nothing; a switched-off referrer cannot be picked
+    assert act(admin, 'dxCancel', id=dx3, reason='Duplicate').status_code == 200
+    me = next(r for r in admin.get(f'/api/referrals?from={day}&to={day}').get_json()['referrers'] if r['id'] == rid)
+    assert me['earned'] == 222 and me['balance'] == 22
+    assert act(admin, 'referrerSave', id=rid, name='Dr. Outside Referrer', rate=50, active=False).status_code == 200
+    assert act(mgr, 'dxCreate', patient='Off', codes=['RBS'], referrerId=rid).status_code == 400
+    assert act(mgr, 'dxCreate', patient='Off', codes=['RBS'], ref='Dr. Outside Referrer').status_code == 400
+    assert all(r['id'] != rid for r in state(mgr)['referrers'])
+    # rules can be taken off, and the change is in the audit log
+    assert act(admin, 'referralRuleSave', referrer=rid, scope='test', k='ECG', value='').status_code == 200
+    assert len(next(r for r in admin.get('/api/referrals').get_json()['referrers'] if r['id'] == rid)['rules']) == 1
+    assert any('Referral rule removed' in a['m'][0] for a in state(admin)['aud'])
+
+
+def test_referrers_are_made_from_names_on_old_invoices(fresh):
+    mgr = client('manager')
+    dx = act(mgr, 'dxCreate', patient='Old Ref', codes=['CBC'], paid=600).get_json()['result']
+    c = sqlite3.connect(os.environ['NIROG_DB'])
+    c.execute("UPDATE dx_order SET ref='Dr. From Before', referrer_id=NULL WHERE id=?", (dx,))
+    c.execute('UPDATE dx_item SET comm=NULL WHERE order_id=?', (dx,))
+    c.execute("INSERT INTO meta (tenant_id,k,v) VALUES (1,'refpct:Dr. From Before','5')")
+    c.execute("DELETE FROM meta WHERE k='referrers_v1'")
+    c.commit()
+    nirog.init_db()
+    r = c.execute("SELECT id, rate FROM referrer WHERE name='Dr. From Before'").fetchone()
+    assert r and r[1] == 5
+    assert c.execute('SELECT referrer_id FROM dx_order WHERE id=?', (dx,)).fetchone()[0] == r[0]
+    assert c.execute('SELECT comm FROM dx_item WHERE order_id=?', (dx,)).fetchone()[0] == 30      # 600 x 5%
+    assert c.execute("SELECT count(*) FROM referrer WHERE name IN ('Dr. Nusrat Jahan', 'Dr. Kamrul Islam')").fetchone()[0] == 2   # the demo's own invoices
+    c.close()
+
+
+def tiny_png():
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new('RGB', (60, 40), (200, 30, 30)).save(b, 'PNG')
+    return b.getvalue()
+
+
+def test_results_as_files_and_patient_download(fresh):
+    import base64
+    import io
+    import zipfile
+    admin, mgr, lab, cons, doc, anon = client('admin'), client('manager'), client('lab'), client('consultant'), client('doctor'), client()
+    # a test with no parameters is reported as a file (X-ray, USG, ECG tracing, an outside lab's PDF)
+    assert act(admin, 'testSave', isNew=True, code='XRC', name='X-ray chest PA', dept='Radiology', price=500, sample='', params=[]).status_code == 200
+    dx = act(mgr, 'dxCreate', patient='File Patient', mobile='01822222222', codes=['XRC', 'RBS'], paid=0).get_json()['result']
+    x = next(d for d in state(lab)['dx'] if d['id'] == dx)
+    xr, rbs = x['items'][0]['bc'], x['items'][1]['bc']
+    png, pdf = tiny_png(), b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
+    b64 = lambda raw: base64.b64encode(raw).decode()      # noqa: E731
+    up = lambda c, bc, mime, raw, label='': act(c, 'resultFileAdd', id=dx, bc=bc, filename='scan', mime=mime, data=b64(raw), label=label)   # noqa: E731
+    assert act(lab, 'dxResult', id=dx, bc=xr, val={}).status_code == 400            # its result is a file
+    assert act(cons, 'dxVerify', id=dx, bc=xr).status_code == 400                   # nothing attached yet
+    assert up(lab, xr, 'image/jpeg', png).status_code == 400 and up(lab, xr, 'text/html', b'<b>').status_code == 400
+    assert up(mgr, xr, 'image/png', png).status_code == 403 and up(doc, xr, 'image/png', png).status_code == 403
+    assert up(lab, rbs, 'application/pdf', pdf).status_code == 400                  # sample not collected yet
+    wrong = up(lab, xr, 'image/png', png, 'Wrong patient').get_json()['result']
+    assert next(d for d in state(lab)['dx'] if d['id'] == dx)['items'][0]['entered'] is True
+    assert act(lab, 'resultFileWithdraw', id=dx, bc=xr, file=wrong, reason='').status_code == 400
+    assert act(lab, 'resultFileWithdraw', id=dx, bc=xr, file=wrong, reason='Wrong patient picture').status_code == 200
+    it = next(d for d in state(lab)['dx'] if d['id'] == dx)['items'][0]
+    assert it['entered'] is False and it['files'] == []                              # the lab does not see withdrawn files ...
+    assert next(d for d in state(admin)['dx'] if d['id'] == dx)['items'][0]['files'][0]['withdrawn']['reason'] == 'Wrong patient picture'   # ... the admin does
+    assert act(cons, 'dxVerify', id=dx, bc=xr).status_code == 400
+    good = up(lab, xr, 'image/png', png, 'Chest PA view').get_json()['result']
+    act(lab, 'dxSample', id=dx, bc=rbs, st='collected')
+    act(lab, 'dxResult', id=dx, bc=rbs, val={'glu': '6.1'})
+    att = up(lab, rbs, 'application/pdf', pdf, 'Glucometer print').get_json()['result']   # any test can carry a file next to its numbers
+    # staff can open files; the pharmacy cannot; a withdrawn file is the admin's only
+    assert lab.get(f'/api/result-file/{good}').status_code == 200 and doc.get(f'/api/result-file/{good}').status_code == 200
+    assert client('pharmacy').get(f'/api/result-file/{good}').status_code == 403 and anon.get(f'/api/result-file/{good}').status_code == 401
+    assert lab.get(f'/api/result-file/{wrong}').status_code == 403 and admin.get(f'/api/result-file/{wrong}').status_code == 200
+    token = x['token']
+    assert anon.get(f'/api/public/report/{token}/file/{good}').status_code == 404 and anon.get(f'/api/public/report/{token}/zip').status_code == 404
+    for bc in (xr, rbs):
+        assert act(cons, 'dxVerify', id=dx, bc=bc).status_code == 200
+    assert up(lab, xr, 'image/png', png).status_code == 400                          # verified: no more changes
+    assert act(admin, 'resultFileWithdraw', id=dx, bc=xr, file=good, reason='Too late now').status_code == 400
+    assert anon.get(f'/api/public/report/{token}/zip').status_code == 404             # still owed
+    act(mgr, 'pay', id=x['inv'])
+    r = anon.get(f'/api/public/report/{token}').get_json()
+    assert r['state'] == 'ready' and [f['id'] for i in r['report']['items'] for f in i['files']] == [good, att]
+    f = anon.get(f'/api/public/report/{token}/file/{good}')
+    assert f.status_code == 200 and f.data == png and f.mimetype == 'image/png' and f.headers['X-Content-Type-Options'] == 'nosniff'
+    assert anon.get(f'/api/public/report/{token}/file/{wrong}').status_code == 404
+    assert 'attachment' in anon.get(f'/api/public/report/{token}/file/{att}?download=1').headers['Content-Disposition']
+    z = zipfile.ZipFile(io.BytesIO(anon.get(f'/api/public/report/{token}/zip').data))
+    names = z.namelist()
+    assert names[0] == f'Report-{dx}.pdf' and len(names) == 3 and z.read(names[1]) == png and z.read(names[2]) == pdf
+    assert mgr.get(f'/api/report/{dx}/zip').status_code == 200 and client('pharmacy').get(f'/api/report/{dx}/zip').status_code == 403
+    rep = anon.get(f'/api/public/report/{token}/pdf').data
+    assert rep.count(b'/Type /Page') - rep.count(b'/Type /Pages') == 2 and b'/Subtype /Image' in rep    # the picture is printed on a page after the report
+    c = sqlite3.connect(os.environ['NIROG_DB'])
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute('DELETE FROM result_file')
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute("UPDATE result_file SET data=x'00'")
+    assert any('Result file opened by link' in a[0] for a in c.execute("SELECT en FROM audit WHERE kind='view'"))
+    c.close()
+    pid = next(p for p in admin.get('/api/patients?q=File Patient').get_json()['patients'])['id']
+    assert next(r for r in admin.get(f'/api/summary/{pid}').get_json()['reports'] if r['id'] == dx)['files'] == 2
