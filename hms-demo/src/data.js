@@ -36,6 +36,7 @@ export const NAV_GROUPS = [
     { key: 'billing', label: ['Billing', 'বিলিং'], path: '/app/billing', roles: ['admin', 'mgr'] },
     { key: 'collections', label: ['Cash & shift closing', 'ক্যাশ ও শিফট ক্লোজ'], path: '/app/collections', roles: ['admin', 'mgr', 'ph'] },
     { key: 'mis', label: ['Reports & accounts', 'রিপোর্ট ও হিসাব'], path: '/app/mis', roles: ['admin'] },
+    { key: 'referrals', label: ['Referral commission', 'রেফারেল কমিশন'], path: '/app/referrals', roles: ['admin'] },
   ] },
   { label: ['Administration', 'প্রশাসন'], items: [
     { key: 'workflow', label: ['Tasks & handover', 'কাজ ও হ্যান্ডওভার'], path: '/app/workflow', roles: ['admin', 'mgr', 'asst', 'doc', 'lab', 'cons', 'ph'] },

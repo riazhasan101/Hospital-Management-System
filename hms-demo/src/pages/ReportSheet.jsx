@@ -25,10 +25,13 @@ export function Qr({ matrix }) {
  * The lab report as it prints. One component for the staff print page and the patient portal.
  * r: { id, patient, age, sex, ref, at, reportedAt, code, verifiedBy, hospital, items: [{ bc, val, t }] }
  */
-export default function ReportSheet({ r, qr, draft, cancelled, pad, top = 45 }) {
+/** fileUrl(f) gives the address of an attached picture; without it the sheet lists the files but prints no picture pages. */
+export default function ReportSheet({ r, qr, draft, cancelled, pad, top = 45, fileUrl }) {
+  const pics = fileUrl ? r.items.flatMap((i) => (i.files || []).filter((f) => f.mime !== 'application/pdf').map((f) => ({ i, f }))) : [];
   const depts = [...new Set(r.items.map((i) => i.t.dept))];
   const h = r.hospital;
   return (
+    <>
     <div className="doc page">
       {(draft || cancelled) && <div className="doc-draft">{cancelled ? 'CANCELLED' : 'DRAFT'}</div>}
       {pad ? <div className="pad-top" style={{ height: `${top}mm` }} /> : (
@@ -62,6 +65,7 @@ export default function ReportSheet({ r, qr, draft, cancelled, pad, top = 45 }) 
                     </table>
                   )}
                   {texts.length > 0 && <div className="doc-text">{texts.map((p) => <p key={p.k}><b>{p.name}:</b> {i.val[p.k] || '—'}</p>)}</div>}
+                  {(i.files || []).map((f) => <p key={f.id} className="doc-attached"><b>Attached</b> {f.label} ({f.mime === 'application/pdf' ? 'PDF, given with this report' : 'picture, on a page after this report'})</p>)}
                 </div>
               );
             })}
@@ -76,5 +80,16 @@ export default function ReportSheet({ r, qr, draft, cancelled, pad, top = 45 }) 
       </div>
       {pad ? <div className="pad-bottom" style={{ height: '22mm' }} /> : <PageFoot hospital={h} />}
     </div>
+      {pics.map(({ i, f }) => (
+        <div key={f.id} className="doc page doc-picture">
+          {pad ? <div className="pad-top" style={{ height: `${top}mm` }} /> : <PageHead hospital={h} />}
+          <div className="pg-main">
+            <h4>{i.t.name} - {f.label} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5, float: 'right' }}>{r.patient} | Invoice {r.id} | No. {i.bc}</span></h4>
+            <img src={fileUrl(f)} alt={f.label} />
+          </div>
+          {pad ? <div className="pad-bottom" style={{ height: '22mm' }} /> : <PageFoot hospital={h} />}
+        </div>
+      ))}
+    </>
   );
 }

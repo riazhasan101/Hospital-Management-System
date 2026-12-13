@@ -5,6 +5,7 @@
 - The audit table is append-only at database level (AU-02).
 """
 import datetime
+import io
 import json
 import re
 import os
@@ -125,6 +126,7 @@ MIGRATE = (
     ('test_param', 'crit_lo', 'REAL'), ('test_param', 'crit_hi', 'REAL'), ('serial', 'video', 'INTEGER NOT NULL DEFAULT 0'), ('serial', 'room', 'TEXT'),
     ('analyser', 'auto', 'INTEGER NOT NULL DEFAULT 0'),
     ('consult', 'history', "TEXT NOT NULL DEFAULT ''"), ('consult', 'vitals', "TEXT NOT NULL DEFAULT '{}'"), ('consult', 'lang', "TEXT NOT NULL DEFAULT 'bn'"),
+    ('dx_order', 'referrer_id', 'INTEGER'), ('dx_item', 'comm', 'INTEGER'),
 )
 
 # critical limits filled in once for the usual tests (by parameter key); the admin changes them in Settings → Tests
@@ -144,6 +146,7 @@ def init_db(reset=False):
         for table, col, ddl in MIGRATE:
             if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
+        c.execute('CREATE INDEX IF NOT EXISTS dx_order_referrer ON dx_order (tenant_id, referrer_id, at)')
         if not c.execute('SELECT 1 FROM tenant').fetchone():
             c.execute('BEGIN')
             for line in seed.run(c, T, today(), now(), demo=DEMO, admin_password=os.environ.get('NIROG_ADMIN_PASSWORD'), admin_pin=os.environ.get('NIROG_ADMIN_PIN')):
@@ -199,6 +202,16 @@ def init_db(reset=False):
         cat = catalogue(c)
         for r in c.execute('SELECT bc, code FROM dx_item WHERE spec IS NULL').fetchall():
             c.execute('UPDATE dx_item SET spec=? WHERE bc=?', (spec_json(cat[r['code']]), r['bc']))
+        if not c.execute("SELECT 1 FROM meta WHERE tenant_id=? AND k='referrers_v1'", (T,)).fetchone():
+            c.execute('BEGIN')
+            try:
+                rich = RICH_DEMO and c.execute("SELECT 1 FROM meta WHERE tenant_id=? AND k='demo_rich'", (T,)).fetchone()
+                referrers_from_names(c, demo_rate=10 if rich else 0)     # the made-up year in the demo shows commission at 10%
+                c.execute("INSERT INTO meta (tenant_id,k,v) VALUES (?,'referrers_v1','1')", (T,))
+                c.execute('COMMIT')
+            except Exception:
+                c.execute('ROLLBACK')
+                raise
     finally:
         c.close()
 
@@ -438,7 +451,7 @@ def dx_item(dx_id, bc):
     return it
 
 
-def dx_create(patient, age, sex, mobile, ref, codes, discount, paid, pid=None):
+def dx_create(patient, age, sex, mobile, ref, codes, discount, paid, pid=None, referrer_id=None):
     cat = catalogue()
     codes = list(dict.fromkeys(codes))
     if not patient.strip() or not codes or any(c not in cat or not cat[c]['active'] for c in codes):
@@ -447,14 +460,16 @@ def dx_create(patient, age, sex, mobile, ref, codes, discount, paid, pid=None):
     discount = max(0, min(int(discount or 0), gross))
     net = gross - discount
     paid = max(0, min(int(paid or 0), net))
+    rr, ref = resolve_referrer(ref, referrer_id)
     n = next_seq('dx_seq')
     dx_id = 'D-%04d' % n
     pid = pid or find_patient(patient, mobile, age, sex)
     iid = add_invoice(pid, patient.strip(), 'Diagnostics: ' + ', '.join(codes), 'ডায়াগনস্টিক: ' + ', '.join(codes), net, paid, dx_id)
-    run('INSERT INTO dx_order (id,tenant_id,invoice_id,patient_id,patient,age,sex,mobile,ref,discount,at,token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-        dx_id, T, iid, pid, patient.strip(), int(age or 0), 'f' if sex == 'f' else 'm', mobile or '', ref or 'Self', discount, now(), secrets.token_urlsafe(18))
+    run('INSERT INTO dx_order (id,tenant_id,invoice_id,patient_id,patient,age,sex,mobile,ref,referrer_id,discount,at,token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        dx_id, T, iid, pid, patient.strip(), int(age or 0), 'f' if sex == 'f' else 'm', mobile or '', ref, rr['id'] if rr else None, discount, now(), secrets.token_urlsafe(18))
     for i, c in enumerate(codes):
         run('INSERT INTO dx_item (bc,tenant_id,order_id,code,st,spec) VALUES (?,?,?,?,?,?)', '%04d%02d' % (n, i + 1), T, dx_id, c, 'pending' if cat[c]['sample'] else 'collected', spec_json(cat[c]))
+    snapshot_commission(q, run, dx_id, rr['id'] if rr else None, discount)
     if discount:
         audit(f'Discount ৳{discount} on {dx_id} ({patient})', f'ডিসকাউন্ট ৳{bn(discount)} · {dx_id} ({patient})')
     note(f"Test invoice {dx_id} created ({patient}) · {', '.join(codes)}", f"টেস্ট ইনভয়েস {dx_id} তৈরি ({patient}) · {', '.join(codes)}")
@@ -701,12 +716,10 @@ DOC_TYPES = {'application/pdf': b'%PDF', 'image/png': b'\x89PNG', 'image/jpeg': 
 DOC_MAX = 5 * 1024 * 1024
 
 
-@action('docUpload', 'admin', 'mgr', 'doc')
-def a_doc_upload(patient, filename, mime, data, label=''):
-    """A scanned paper or an outside report, sent as base64 (PDF, PNG or JPEG, up to 5 MB)."""
+def read_upload(filename, mime, data):
+    """A file sent as base64 (PDF, PNG or JPEG, up to 5 MB) → (name, bytes); the content must match the type."""
     import base64
     import binascii
-    p = patient_row(int(patient))
     if mime not in DOC_TYPES:
         raise Refuse('Only PDF, PNG or JPEG files can be kept', 'শুধু PDF, PNG বা JPEG ফাইল রাখা যায়')
     try:
@@ -717,10 +730,99 @@ def a_doc_upload(patient, filename, mime, data, label=''):
         raise Refuse('The file must be between 1 byte and 5 MB', 'ফাইল ১ বাইট থেকে ৫ MB-এর মধ্যে হতে হবে')
     if not raw.startswith(DOC_TYPES[mime]):
         raise Refuse('The file content does not match its type', 'ফাইলের ভেতরের ধরন মেলেনি')
-    name = text(filename, 120) or 'document'
+    return text(filename, 120) or 'document', raw
+
+
+@action('docUpload', 'admin', 'mgr', 'doc')
+def a_doc_upload(patient, filename, mime, data, label=''):
+    """A scanned paper or an outside report, sent as base64 (PDF, PNG or JPEG, up to 5 MB)."""
+    p = patient_row(int(patient))
+    name, raw = read_upload(filename, mime, data)
     did = run('INSERT INTO document (tenant_id,patient_id,label,filename,mime,size,at,by_name,data) VALUES (?,?,?,?,?,?,?,?,?)', T, p['id'], text(label, 80) or name, name, mime, len(raw), now(), g.user['name'], raw).lastrowid
     audit(f"Document added to {p['code']}: {text(label, 80) or name}", f"{p['code']}-এর নথি যোগ: {text(label, 80) or name}")
     return did
+
+
+# ---------- result files: a report that is a picture or a PDF (X-ray, USG, ECG, echo, histopathology, an outside lab's report) ----------
+FILE_EXT = {'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg'}
+FILES_PER_TEST = 10
+
+
+def file_meta(f):
+    out = {'id': f['id'], 'label': f['label'], 'name': f['filename'], 'mime': f['mime'], 'size': f['size'], 'at': f['at'], 'by': f['by_name']}
+    if f['withdrawn_at']:
+        out['withdrawn'] = {'at': f['withdrawn_at'], 'reason': f['withdrawn_reason']}
+    return out
+
+
+def live_files(order_id, bc=None):
+    return q('SELECT * FROM result_file WHERE tenant_id=? AND order_id=? AND (? IS NULL OR bc=?) AND withdrawn_at IS NULL ORDER BY bc, id', T, order_id, bc, bc)
+
+
+@action('resultFileAdd', 'admin', 'lab', 'cons')
+def a_result_file_add(id, bc, filename, mime, data, label=''):
+    """Attaches the report file to one test. A test with no parameters is a file report: the file is its result."""
+    x, it = dx_get(id), dx_item(id, bc)
+    if it['st'] != 'collected':
+        raise Refuse('Sample is not collected yet', 'স্যাম্পল এখনো নেওয়া হয়নি')
+    if it['verified']:
+        raise Refuse('A verified report cannot be changed', 'ভেরিফাইড রিপোর্ট বদলানো যায় না')
+    if len(live_files(id, bc)) >= FILES_PER_TEST:
+        raise Refuse(f'Up to {FILES_PER_TEST} files per test', f'প্রতি টেস্টে সর্বোচ্চ {bn(FILES_PER_TEST)}টি ফাইল')
+    name, raw = read_upload(filename, mime, data)
+    spec = json.loads(it['spec'])
+    label = text(label, 80) or spec['name']
+    fid = run('INSERT INTO result_file (tenant_id,order_id,bc,label,filename,mime,size,at,by_name,data) VALUES (?,?,?,?,?,?,?,?,?,?)',
+              T, id, bc, label, name, mime, len(raw), now(), g.user['name'], raw).lastrowid
+    if not spec['params']:
+        run('UPDATE dx_item SET entered=1, entered_by=? WHERE tenant_id=? AND bc=?', g.user['id'], T, bc)
+    audit(f"Result file added: {it['code']} · {id} ({x['patient']}) · {label}", f"রেজাল্ট ফাইল যোগ: {it['code']} · {id} ({x['patient']}) · {label}")
+    return fid
+
+
+@action('resultFileWithdraw', 'admin', 'lab', 'cons')
+def a_result_file_withdraw(id, bc, file, reason):
+    """Takes a wrong file off the report before it is verified. The file is kept (never deleted), marked withdrawn with the reason."""
+    x, it = dx_get(id), dx_item(id, bc)
+    f = one('SELECT * FROM result_file WHERE tenant_id=? AND id=? AND order_id=? AND bc=?', T, int(file), id, bc)
+    if not f or f['withdrawn_at']:
+        raise Refuse('File not found', 'ফাইল পাওয়া যায়নি', 404)
+    if it['verified']:
+        raise Refuse('A verified report cannot be changed', 'ভেরিফাইড রিপোর্ট বদলানো যায় না')
+    reason = text(reason, 200)
+    if len(reason) < 3:
+        raise Refuse('Type why the file is taken off', 'ফাইল সরানোর কারণ লিখুন')
+    run('UPDATE result_file SET withdrawn_at=?, withdrawn_by=?, withdrawn_reason=? WHERE tenant_id=? AND id=?', now(), g.user['name'], reason, T, f['id'])
+    if not json.loads(it['spec'])['params'] and not live_files(id, bc):
+        run('UPDATE dx_item SET entered=0 WHERE tenant_id=? AND bc=?', T, bc)
+    audit(f"Result file withdrawn: {it['code']} · {id} ({x['patient']}) · {f['label']}. Reason: {reason}", f"রেজাল্ট ফাইল সরানো: {it['code']} · {id} ({x['patient']}) · {f['label']}। কারণ: {reason}")
+
+
+def file_response(f, download):
+    resp = app.response_class(bytes(f['data']), mimetype=f['mime'])
+    safe = ''.join(ch if ch.isalnum() or ch in '-_' else '-' for ch in f"{f['order_id']}-{f['bc']}-{f['id']}")
+    resp.headers['Content-Disposition'] = f"{'attachment' if download else 'inline'}; filename=\"{safe}.{FILE_EXT[f['mime']]}\""
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Content-Security-Policy'] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.get('/api/result-file/<int:fid>')
+def result_file(fid):
+    """Staff open a result file; a signed-in patient opens their own once the report is ready. Every opening is logged."""
+    g.user = current_user(touch=True)
+    if not g.user:
+        return jsonify(error=['Please sign in', 'সাইন ইন করুন']), 401
+    f = one('SELECT * FROM result_file WHERE tenant_id=? AND id=?', T, fid)
+    x = f and one('SELECT * FROM dx_order WHERE tenant_id=? AND id=?', T, f['order_id'])
+    role = g.user['role']
+    ok = x and (role in ('admin', 'mgr', 'lab', 'cons', 'doc') or
+                (role == 'pat' and g.user['patient_id'] and g.user['patient_id'] == x['patient_id'] and report_state(x) == 'ready' and not f['withdrawn_at']))
+    if not ok or (f['withdrawn_at'] and role != 'admin'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if f else 404
+    audit(f"Result file opened: {f['label']} · {x['id']}", f"রেজাল্ট ফাইল খোলা: {f['label']} · {x['id']}", kind='view')
+    return file_response(f, request.args.get('download') == '1')
 
 
 @app.get('/api/documents/<int:did>')
@@ -758,17 +860,314 @@ def patient_duplicates():
     return jsonify(pairs=out[:30])
 
 
+# ---------- referral commission (admin only; billing staff see referrer names) ----------
+REF_KINDS = ('doctor', 'agent', 'clinic', 'other')
+
+
+def ref_rules(ex, rid):
+    """{('test', code) | ('dept', name): (mode, value)} for one referrer."""
+    return {(r['scope'], r['k']): (r['mode'], r['value']) for r in ex('SELECT scope, k, mode, value FROM referral_rule WHERE tenant_id=? AND referrer_id=?', T, rid)}
+
+
+def calc_commissions(rate, rules, items, discount):
+    """items: [(code, spec)]. The invoice discount is shared over the tests by price; a test rule beats a department rule beats the referrer's own %.
+    Commission is worked out per test, never more than what that test brought in."""
+    gross = sum(sp['price'] for _, sp in items)
+    out = []
+    for code, sp in items:
+        share = sp['price'] - (discount * sp['price'] / gross if gross else 0)
+        mode, v = rules.get(('test', code)) or rules.get(('dept', sp['dept'])) or ('pct', rate or 0)
+        amt = min(v, share) if mode == 'fixed' else share * v / 100
+        out.append(max(0, int(amt + 0.5)))
+    return out
+
+
+def snapshot_commission(ex, run_, order_id, referrer_id, discount):
+    """Writes each test's commission into dx_item.comm (the amount stays as billed when rates change later)."""
+    items = ex('SELECT bc, code, spec FROM dx_item WHERE tenant_id=? AND order_id=? ORDER BY bc', T, order_id)
+    if referrer_id:
+        r = ex('SELECT rate FROM referrer WHERE tenant_id=? AND id=?', T, referrer_id)
+        comms = calc_commissions(r[0]['rate'] if r else 0, ref_rules(ex, referrer_id), [(i['code'], json.loads(i['spec'])) for i in items], discount)
+    else:
+        comms = [0] * len(items)
+    for i, c_ in zip(items, comms):
+        run_('UPDATE dx_item SET comm=? WHERE tenant_id=? AND bc=?', c_, T, i['bc'])
+    return sum(comms)
+
+
+def referrers_from_names(c, demo_rate=0):
+    """Once: every name typed as 'referred by' becomes a referrer, the old per-name % becomes its rate, and old invoices get their commission."""
+    ex = lambda sql, *a: c.execute(sql, a).fetchall()   # noqa: E731
+    run_ = lambda sql, *a: c.execute(sql, a)            # noqa: E731
+    rates = {}
+    for m in ex("SELECT k, v FROM meta WHERE tenant_id=? AND k LIKE 'refpct:%'", T):
+        try:
+            rates[m['k'][7:]] = float(m['v'])
+        except ValueError:
+            pass
+    names = {r['ref'].strip() for r in ex("SELECT DISTINCT ref FROM dx_order WHERE tenant_id=? AND ref IS NOT NULL", T)} | set(rates)
+    for n in sorted(x for x in names if x and x.lower() != 'self'):
+        if not ex('SELECT 1 FROM referrer WHERE tenant_id=? AND lower(name)=lower(?)', T, n):
+            run_('INSERT INTO referrer (tenant_id,name,kind,rate,at) VALUES (?,?,?,?,?)', T, n[:80], 'doctor', rates.get(n, demo_rate), now())
+    for r in ex('SELECT id, name FROM referrer WHERE tenant_id=?', T):
+        run_('UPDATE dx_order SET referrer_id=? WHERE tenant_id=? AND referrer_id IS NULL AND lower(trim(ref))=lower(?)', r['id'], T, r['name'])
+    for x in ex('SELECT DISTINCT o.id, o.referrer_id, o.discount FROM dx_order o JOIN dx_item i ON i.tenant_id=o.tenant_id AND i.order_id=o.id WHERE o.tenant_id=? AND i.comm IS NULL', T):
+        snapshot_commission(ex, run_, x['id'], x['referrer_id'], x['discount'])
+
+
+def referrer_get(rid, need_active=False):
+    r = one('SELECT * FROM referrer WHERE tenant_id=? AND id=?', T, rid)
+    if not r:
+        raise Refuse('Referrer not found', 'রেফারার পাওয়া যায়নি', 404)
+    if need_active and not r['active']:
+        raise Refuse(f"{r['name']} is switched off as a referrer", f"{r['name']} রেফারার হিসেবে বন্ধ আছেন")
+    return r
+
+
+def resolve_referrer(ref, referrer_id=None):
+    """(referrer row or None, the name printed on the report). A new name typed at the counter becomes a referrer at 0% for the admin to set."""
+    if referrer_id:
+        r = referrer_get(int(referrer_id), need_active=True)
+        return r, r['name']
+    name = ' '.join(text(ref, 80).split())
+    if not name or name.lower() == 'self':
+        return None, 'Self'
+    r = one('SELECT * FROM referrer WHERE tenant_id=? AND lower(name)=lower(?)', T, name)
+    if r and not r['active']:
+        raise Refuse(f"{r['name']} is switched off as a referrer", f"{r['name']} রেফারার হিসেবে বন্ধ আছেন")
+    if not r:
+        rid = run('INSERT INTO referrer (tenant_id,name,kind,rate,at) VALUES (?,?,?,?,?)', T, name, 'doctor', 0, now()).lastrowid
+        audit(f'New referrer added at billing: {name} (0% until the admin sets it)', f'বিলিংয়ে নতুন রেফারার: {name} (অ্যাডমিন না বসানো পর্যন্ত ০%)')
+        r = one('SELECT * FROM referrer WHERE id=?', rid)
+    return r, r['name']
+
+
+def pct(v, name=('Commission', 'কমিশন')):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        v = -1
+    if not 0 <= v <= 100:
+        raise Refuse(f'{name[0]}: a percentage from 0 to 100', f'{name[1]}: ০ থেকে ১০০ এর মধ্যে শতাংশ')
+    return round(v, 2)
+
+
+@action('referrerSave', 'admin')
+def a_referrer_save(name, kind='doctor', mobile='', degrees='', address='', rate=0, active=True, id=None):
+    name = ' '.join(text(name, 80).split())
+    if not name or name.lower() == 'self':
+        raise Refuse("Type the referrer's name", 'রেফারারের নাম লিখুন')
+    if kind not in REF_KINDS:
+        raise Refuse('Unknown kind of referrer', 'অজানা ধরনের রেফারার')
+    rate = pct(rate)
+    same = one('SELECT id FROM referrer WHERE tenant_id=? AND lower(name)=lower(?) AND id!=?', T, name, int(id or 0))
+    if same:
+        raise Refuse(f'{name} is already in the list', f'{name} আগে থেকেই তালিকায় আছেন')
+    vals = (name, kind, text(mobile, 20), text(degrees, 120), text(address, 160), rate, 1 if active else 0)
+    if id:
+        old = referrer_get(int(id))
+        run('UPDATE referrer SET name=?, kind=?, mobile=?, degrees=?, address=?, rate=?, active=? WHERE tenant_id=? AND id=?', *vals, T, old['id'])
+        if old['name'] != name:   # invoices already made keep the name they were printed with
+            audit(f"Referrer renamed: {old['name']} → {name}", f"রেফারারের নাম বদল: {old['name']} → {name}")
+        if old['rate'] != rate:
+            audit(f"Referral commission for {name}: {old['rate']:g}% → {rate:g}% (new invoices)", f"{name}-এর রেফারেল কমিশন: {bn(old['rate'])}% → {bn(rate)}% (নতুন ইনভয়েস)")
+        if bool(old['active']) != bool(active):
+            audit(f"Referrer {name} switched {'on' if active else 'off'}", f"রেফারার {name} {'চালু' if active else 'বন্ধ'}")
+        return old['id']
+    rid = run('INSERT INTO referrer (tenant_id,name,kind,mobile,degrees,address,rate,active,at) VALUES (?,?,?,?,?,?,?,?,?)', T, *vals, now()).lastrowid
+    audit(f'Referrer added: {name} at {rate:g}%', f'রেফারার যোগ: {name}, {bn(rate)}%')
+    return rid
+
+
+@action('referralRuleSave', 'admin')
+def a_referral_rule_save(referrer, scope, k, mode='pct', value=None):
+    """A rate for one test or one department for this referrer. An empty value removes the rule."""
+    r = referrer_get(int(referrer))
+    cat = catalogue()
+    if scope == 'test':
+        k = str(k or '').upper()
+        if k not in cat:
+            raise Refuse('Test not found', 'টেস্ট পাওয়া যায়নি', 404)
+        what = f"{k} ({cat[k]['name']})"
+    elif scope == 'dept':
+        k = text(k, 60)
+        if k not in {t['dept'] for t in cat.values()}:
+            raise Refuse('Department not found', 'ডিপার্টমেন্ট পাওয়া যায়নি', 404)
+        what = f'department {k}'
+    else:
+        raise Refuse('A rule is for one test or one department', 'নিয়ম একটি টেস্ট বা একটি ডিপার্টমেন্টের জন্য')
+    if value is None or str(value).strip() == '':
+        if run('DELETE FROM referral_rule WHERE tenant_id=? AND referrer_id=? AND scope=? AND k=?', T, r['id'], scope, k).rowcount:
+            audit(f"Referral rule removed for {r['name']}: {what}", f"{r['name']}-এর রেফারেল নিয়ম বাদ: {what}")
+        return None
+    if mode == 'pct':
+        v, shown = pct(value), f'{float(value):g}%'
+    elif mode == 'fixed':
+        v, shown = money(value, ('Commission', 'কমিশন')), f'৳{int(value)} per test'
+    else:
+        raise Refuse('Commission is a percentage or a fixed amount', 'কমিশন শতাংশ বা নির্দিষ্ট টাকা')
+    run('INSERT INTO referral_rule (tenant_id,referrer_id,scope,k,mode,value) VALUES (?,?,?,?,?,?) ON CONFLICT (referrer_id,scope,k) DO UPDATE SET mode=excluded.mode, value=excluded.value',
+        T, r['id'], scope, k, mode, v)
+    audit(f"Referral rule for {r['name']}: {what} = {shown} (new invoices)", f"{r['name']}-এর রেফারেল নিয়ম: {what} = {shown} (নতুন ইনভয়েস)")
+    return True
+
+
 @action('referralRate', 'admin')
 def a_referral_rate(ref, rate):
-    ref = text(ref, 80)
-    try:
-        rate = float(rate)
-    except (TypeError, ValueError):
-        raise Refuse('Enter a percentage', 'শতাংশ লিখুন')
-    if not ref or ref == 'Self' or not 0 <= rate <= 100:
+    """Older screens: sets one referrer's own % by name (new invoices only)."""
+    r, name = resolve_referrer(ref)
+    if not r:
         raise Refuse('The commission is between 0 and 100 percent', 'কমিশন ০ থেকে ১০০ শতাংশের মধ্যে হবে')
-    set_meta('refpct:' + ref, f'{rate:g}')
-    audit(f'Referral commission for {ref} set to {rate:g}%', f'{ref}-এর রেফারেল কমিশন {bn(rate)}%')
+    rate = pct(rate)
+    run('UPDATE referrer SET rate=? WHERE tenant_id=? AND id=?', rate, T, r['id'])
+    audit(f'Referral commission for {name} set to {rate:g}% (new invoices)', f'{name}-এর রেফারেল কমিশন {bn(rate)}% (নতুন ইনভয়েস)')
+
+
+def ref_earned(rid, lo=None, hi=None):
+    return one('SELECT coalesce(sum(i.comm),0) n FROM dx_item i JOIN dx_order o ON o.tenant_id=i.tenant_id AND o.id=i.order_id '
+               'WHERE o.tenant_id=? AND o.referrer_id=? AND o.cancelled_at IS NULL AND (? IS NULL OR o.at>=?) AND (? IS NULL OR o.at<?)', T, rid, lo, lo, hi, hi)['n']
+
+
+def ref_paid(rid, lo=None, hi=None):
+    return one('SELECT coalesce(sum(amount),0) n FROM referral_payout WHERE tenant_id=? AND referrer_id=? AND (? IS NULL OR at>=?) AND (? IS NULL OR at<?)', T, rid, lo, lo, hi, hi)['n']
+
+
+@action('referralPay', 'admin')
+def a_referral_pay(referrer, amount, method='cash', noteText=''):
+    """Pays out commission. Kept for ever (no edit, no delete) and counted as an expense of the day."""
+    r = referrer_get(int(referrer))
+    amount = money(amount)
+    balance = ref_earned(r['id']) - ref_paid(r['id'])
+    if amount <= 0:
+        raise Refuse('Type the amount paid', 'পরিশোধের পরিমাণ লিখুন')
+    if amount > balance:
+        raise Refuse(f"Only ৳{max(balance, 0)} is owed to {r['name']}", f"{r['name']}-এর পাওনা মাত্র ৳{bn(max(balance, 0))}")
+    method = method if method in ('cash', 'bkash', 'nagad', 'bank', 'other') else 'other'
+    nt = text(noteText, 200)
+    eid = run('INSERT INTO expense (tenant_id,day,at,head,amount,note,by_name) VALUES (?,?,?,?,?,?,?)', T, today(), now(), 'Referral commission', amount,
+              f"{r['name']} · {method}{' · ' + nt if nt else ''}", g.user['name']).lastrowid
+    pid = run('INSERT INTO referral_payout (tenant_id,referrer_id,day,at,amount,method,note,by_name,expense_id) VALUES (?,?,?,?,?,?,?,?,?)',
+              T, r['id'], today(), now(), amount, method, nt, g.user['name'], eid).lastrowid
+    audit(f"Referral commission paid to {r['name']}: ৳{amount} ({method})", f"{r['name']}-কে রেফারেল কমিশন পরিশোধ: ৳{bn(amount)} ({method})")
+    return pid
+
+
+def range_args():
+    """from/to in the query string → (from, to, lo ms, hi ms), or an error response."""
+    try:
+        d1 = datetime.date.fromisoformat(request.args.get('from') or today())
+        d2 = datetime.date.fromisoformat(request.args.get('to') or today())
+    except ValueError:
+        return None, (jsonify(error=['Dates must look like 2026-11-13', 'তারিখ 2026-11-13 এভাবে দিন']), 400)
+    if d2 < d1 or (d2 - d1).days > 366:
+        return None, (jsonify(error=['Pick a range of up to one year', 'সর্বোচ্চ এক বছরের সময় বেছে নিন']), 400)
+    a, b = d1.isoformat(), d2.isoformat()
+    return (a, b, day_ms(a), day_ms(b) + 86400000), None
+
+
+@action('referralRecalc', 'admin')
+def a_referral_recalc(referrer, frm, to, reason):
+    """Works the commission out again with today's rates for one referrer's invoices in a date range (for example after setting the rate late)."""
+    r = referrer_get(int(referrer))
+    reason = text(reason, 200)
+    if len(reason) < 3:
+        raise Refuse('Type the reason for recalculating', 'আবার হিসাবের কারণ লিখুন')
+    try:
+        d1, d2 = datetime.date.fromisoformat(frm), datetime.date.fromisoformat(to)
+    except (TypeError, ValueError):
+        raise Refuse('Dates must look like 2026-11-13', 'তারিখ 2026-11-13 এভাবে দিন')
+    if d2 < d1 or (d2 - d1).days > 366:
+        raise Refuse('Pick a range of up to one year', 'সর্বোচ্চ এক বছরের সময় বেছে নিন')
+    lo, hi = day_ms(d1.isoformat()), day_ms(d2.isoformat()) + 86400000
+    before = ref_earned(r['id'], lo, hi)
+    xs = q('SELECT id, discount FROM dx_order WHERE tenant_id=? AND referrer_id=? AND cancelled_at IS NULL AND at>=? AND at<?', T, r['id'], lo, hi)
+    for x in xs:
+        snapshot_commission(q, run, x['id'], r['id'], x['discount'])
+    after = ref_earned(r['id'], lo, hi)
+    audit(f"Referral commission recalculated for {r['name']}, {d1} to {d2} ({len(xs)} invoices): ৳{before} → ৳{after}. Reason: {reason}",
+          f"{r['name']}-এর রেফারেল কমিশন আবার হিসাব, {d1} থেকে {d2} ({bn(len(xs))} ইনভয়েস): ৳{bn(before)} → ৳{bn(after)}। কারণ: {reason}")
+    return {'invoices': len(xs), 'before': before, 'after': after}
+
+
+@action('dxReferrer', 'admin')
+def a_dx_referrer(id, ref='', reason='', referrerId=None):
+    """Corrects who referred an invoice; its commission is worked out again for the new referrer."""
+    x = dx_get(id)
+    reason = text(reason, 200)
+    if len(reason) < 3:
+        raise Refuse('Type the reason for the change', 'পরিবর্তনের কারণ লিখুন')
+    r, name = resolve_referrer(ref, referrerId)
+    run('UPDATE dx_order SET ref=?, referrer_id=? WHERE tenant_id=? AND id=?', name, r['id'] if r else None, T, x['id'])
+    comm = snapshot_commission(q, run, x['id'], r['id'] if r else None, x['discount'])
+    audit(f"Referrer of {x['id']} changed: {x['ref'] or 'Self'} → {name} (commission ৳{comm}). Reason: {reason}",
+          f"{x['id']}-এর রেফারার বদল: {x['ref'] or 'Self'} → {name} (কমিশন ৳{bn(comm)})। কারণ: {reason}")
+    return comm
+
+
+def admin_only():
+    g.user = current_user(touch=True)
+    if not g.user or g.user['role'] != 'admin':
+        return (jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if g.user else 401)
+    return None
+
+
+@app.get('/api/referrals')
+def referrals():
+    """Every referrer with rules, what they earned and were paid in the range, and what is owed now."""
+    bad = admin_only()
+    if bad:
+        return bad
+    rng, err = range_args()
+    if err:
+        return err
+    a, b, lo, hi = rng
+    rules = {}
+    for x in q('SELECT * FROM referral_rule WHERE tenant_id=? ORDER BY scope, k', T):
+        rules.setdefault(x['referrer_id'], []).append({'scope': x['scope'], 'k': x['k'], 'mode': x['mode'], 'value': x['value']})
+    stats = {x['referrer_id']: x for x in q("SELECT o.referrer_id, count(DISTINCT o.id) invoices, coalesce(sum(json_extract(i.spec, '$.price')),0) gross, coalesce(sum(i.comm),0) earned "
+                                            "FROM dx_order o JOIN dx_item i ON i.tenant_id=o.tenant_id AND i.order_id=o.id WHERE o.tenant_id=? AND o.cancelled_at IS NULL AND o.at>=? AND o.at<? "
+                                            "AND o.referrer_id IS NOT NULL GROUP BY o.referrer_id", T, lo, hi)}
+    disc = {x['referrer_id']: x['d'] for x in q('SELECT referrer_id, sum(discount) d FROM dx_order WHERE tenant_id=? AND cancelled_at IS NULL AND at>=? AND at<? AND referrer_id IS NOT NULL GROUP BY referrer_id', T, lo, hi)}
+    out = []
+    for r in q('SELECT * FROM referrer WHERE tenant_id=? ORDER BY active DESC, name', T):
+        st = stats.get(r['id'])
+        earned_all, paid_all = ref_earned(r['id']), ref_paid(r['id'])
+        out.append({'id': r['id'], 'name': r['name'], 'kind': r['kind'], 'mobile': r['mobile'], 'degrees': r['degrees'], 'address': r['address'], 'rate': r['rate'],
+                    'active': bool(r['active']), 'rules': rules.get(r['id'], []), 'invoices': st['invoices'] if st else 0, 'gross': st['gross'] if st else 0,
+                    'discount': disc.get(r['id'], 0), 'earned': st['earned'] if st else 0, 'paid': ref_paid(r['id'], lo, hi), 'balance': earned_all - paid_all})
+    tot = {k: sum(r[k] for r in out) for k in ('invoices', 'gross', 'discount', 'earned', 'paid', 'balance')}
+    return jsonify({'from': a, 'to': b, 'referrers': out, 'totals': tot})
+
+
+@app.get('/api/referrals/<int:rid>')
+def referral_statement(rid):
+    """One referrer's statement for a range: balance brought forward, each invoice and its commission, payouts, balance carried."""
+    bad = admin_only()
+    if bad:
+        return bad
+    rng, err = range_args()
+    if err:
+        return err
+    a, b, lo, hi = rng
+    r = one('SELECT * FROM referrer WHERE tenant_id=? AND id=?', T, rid)
+    if not r:
+        return jsonify(error=['Referrer not found', 'রেফারার পাওয়া যায়নি']), 404
+    lines = []
+    for x in q('SELECT o.*, v.amount, v.received FROM dx_order o LEFT JOIN invoice v ON v.id=o.invoice_id WHERE o.tenant_id=? AND o.referrer_id=? AND o.cancelled_at IS NULL '
+               'AND o.at>=? AND o.at<? ORDER BY o.at, o.id', T, rid, lo, hi):
+        its = q('SELECT code, spec, comm FROM dx_item WHERE tenant_id=? AND order_id=? ORDER BY bc', T, x['id'])
+        gross = sum(json.loads(i['spec'])['price'] for i in its)
+        lines.append({'id': x['id'], 'at': x['at'], 'patient': x['patient'], 'tests': [{'code': i['code'], 'name': json.loads(i['spec'])['name'], 'comm': i['comm'] or 0} for i in its],
+                      'gross': gross, 'discount': x['discount'], 'net': gross - x['discount'], 'commission': sum(i['comm'] or 0 for i in its),
+                      'due': (x['amount'] or 0) - (x['received'] or 0)})
+    pays = [{'id': p['id'], 'day': p['day'], 'at': p['at'], 'amount': p['amount'], 'method': p['method'], 'note': p['note'], 'by': p['by_name']}
+            for p in q('SELECT * FROM referral_payout WHERE tenant_id=? AND referrer_id=? AND at>=? AND at<? ORDER BY at, id', T, rid, lo, hi)]
+    opening = ref_earned(rid, None, lo) - ref_paid(rid, None, lo)
+    earned, paid = sum(x['commission'] for x in lines), sum(p['amount'] for p in pays)
+    audit(f"Referral statement opened: {r['name']} ({a} to {b})", f"রেফারেল স্টেটমেন্ট খোলা: {r['name']} ({a} থেকে {b})", kind='view')
+    return jsonify({'from': a, 'to': b, 'referrer': {'id': r['id'], 'name': r['name'], 'kind': r['kind'], 'mobile': r['mobile'], 'degrees': r['degrees'], 'address': r['address'], 'rate': r['rate']},
+                    'opening': opening, 'invoices': lines, 'payouts': pays, 'earned': earned, 'paid': paid, 'closing': opening + earned - paid,
+                    'hospital': hospital(one('SELECT * FROM tenant WHERE id=?', T))})
 
 
 @action('patientMerge', 'admin')
@@ -1783,27 +2182,28 @@ def reports():
         slot(r['day'])['expense'] = r['n']
     depts, tests, refs = {}, {}, {}
     for x in q('SELECT * FROM dx_order WHERE tenant_id=? AND cancelled_at IS NULL AND at>=? AND at<?', T, lo, hi):
-        gross = 0
-        for i in q('SELECT code, spec FROM dx_item WHERE tenant_id=? AND order_id=?', T, x['id']):
+        gross, comm = 0, 0
+        for i in q('SELECT code, spec, comm FROM dx_item WHERE tenant_id=? AND order_id=?', T, x['id']):
             sp = json.loads(i['spec'])
             gross += sp['price']
+            comm += i['comm'] or 0
             dd = depts.setdefault(sp['dept'], {'dept': sp['dept'], 'tests': 0, 'amount': 0})
             dd['tests'] += 1
             dd['amount'] += sp['price']
             tt = tests.setdefault(i['code'], {'code': i['code'], 'name': sp['name'], 'count': 0, 'amount': 0})
             tt['count'] += 1
             tt['amount'] += sp['price']
-        rr = refs.setdefault(x['ref'] or 'Self', {'ref': x['ref'] or 'Self', 'invoices': 0, 'gross': 0, 'discount': 0})
+        rr = refs.setdefault(x['referrer_id'] or 0, {'ref': x['ref'] or 'Self', 'referrerId': x['referrer_id'], 'invoices': 0, 'gross': 0, 'discount': 0, 'commission': 0})
         rr['invoices'] += 1
         rr['gross'] += gross
         rr['discount'] += x['discount']
-    if g.user['role'] == 'admin':          # referral commission is for the admin only
-        for rr in refs.values():
-            try:
-                rr['rate'] = float(meta('refpct:' + rr['ref']) or 0)
-            except ValueError:
-                rr['rate'] = 0
-            rr['commission'] = round((rr['gross'] - rr['discount']) * rr['rate'] / 100)
+        rr['commission'] += comm          # as worked out when each invoice was made (referral rules can change later)
+    rates = {r['id']: r for r in q('SELECT id, name, rate FROM referrer WHERE tenant_id=?', T)}
+    for rr in refs.values():
+        r = rates.get(rr['referrerId'])
+        rr['rate'] = r['rate'] if r else 0
+        if r:
+            rr['ref'] = r['name']
     doctors = [{'doctor': r['name'], 'patients': r['n']} for r in q('SELECT d.name, count(*) n FROM serial s JOIN doctor d ON d.id=s.doctor_id WHERE s.tenant_id=? AND s.day BETWEEN ? AND ? GROUP BY d.id ORDER BY n DESC', T, a, b)]
     dues = [{'id': r['id'], 'patient': r['patient'], 'item': r['it_en'], 'due': r['amount'] - r['received'], 'at': r['at']}
             for r in q('SELECT * FROM invoice WHERE tenant_id=? AND cancelled=0 AND amount>received ORDER BY at LIMIT 300', T)]
@@ -1831,8 +2231,8 @@ def a_pay(id, amount=None):
 
 
 @action('dxCreate', 'admin', 'mgr')
-def a_dx_create(patient, codes, age=0, sex='m', mobile='', ref='Self', discount=0, paid=0):
-    return dx_create(str(patient)[:80], age, sex, str(mobile)[:20], str(ref)[:80], list(codes or []), discount, paid)
+def a_dx_create(patient, codes, age=0, sex='m', mobile='', ref='Self', discount=0, paid=0, referrerId=None):
+    return dx_create(str(patient)[:80], age, sex, str(mobile)[:20], str(ref)[:80], list(codes or []), discount, paid, referrer_id=referrerId)
 
 
 @action('dxSample', 'admin', 'lab')
@@ -1852,7 +2252,10 @@ def a_dx_result(id, bc, val):
         raise Refuse('Sample is not collected yet', 'স্যাম্পল এখনো নেওয়া হয়নি')
     if it['verified']:
         raise Refuse('A verified result cannot be changed', 'ভেরিফাইড রেজাল্ট বদলানো যায় না')
-    out = clean_result(json.loads(it['spec']), val or {})
+    spec = json.loads(it['spec'])
+    if not spec['params']:
+        raise Refuse('This test is reported as a file: attach the report', 'এই টেস্টের রিপোর্ট ফাইল হিসেবে দেওয়া হয়: রিপোর্ট ফাইল যোগ করুন')
+    out = clean_result(spec, val or {})
     run('UPDATE dx_item SET val=?, entered=1, entered_by=? WHERE tenant_id=? AND bc=?', json.dumps(out, ensure_ascii=False), g.user['id'], T, bc)
 
 
@@ -1909,6 +2312,8 @@ def a_dx_verify(id, bc, critNote='', deltaOk=False):
     x, it = dx_get(id), dx_item(id, bc)
     if not it['entered'] or it['verified']:
         raise Refuse('Nothing to verify', 'ভেরিফাই করার কিছু নেই')
+    if not json.loads(it['spec'])['params'] and not live_files(id, bc):
+        raise Refuse('Attach the report file before verifying', 'ভেরিফাইয়ের আগে রিপোর্ট ফাইল যোগ করুন')
     f, critNote = result_flags(x, it), text(critNote, 300)
     if f['critical'] and not critNote:
         e = Refuse('Critical value: write whom you told (doctor or patient) before releasing', 'ক্রিটিক্যাল ভ্যালু: রিলিজের আগে কাকে জানিয়েছেন (ডাক্তার বা রোগী) লিখুন', 409)
@@ -2176,8 +2581,7 @@ def a_test_save(code, name, dept, price, sample='', active=True, params=None, is
         if (c_lo is not None and c_lo >= min(lo_m, lo_f)) or (c_hi is not None and c_hi <= max(hi_m, hi_f)):
             raise Refuse(f'{pname}: critical limits must lie outside the normal range', f'{pname}: ক্রিটিক্যাল সীমা স্বাভাবিক রেঞ্জের বাইরে হতে হবে')
         rows.append((k, pname, text(p.get('unit'), 20), 'num', '', lo_m, hi_m, lo_f, hi_f, calc, c_lo, c_hi))
-    if not rows:
-        raise Refuse('Add at least one parameter', 'অন্তত একটি প্যারামিটার যোগ করুন')
+    # no parameters: a file report (X-ray, USG, ECG, outside lab): the lab attaches the PDF or picture as the result
     exists = one('SELECT * FROM test WHERE tenant_id=? AND code=?', T, code)
     if isNew and exists:
         raise Refuse(f'Code {code} is already used', f'{code} কোড আগে থেকেই আছে')
@@ -2548,17 +2952,28 @@ def build_state():
         if role == 'doc':  # the doctor picks names; stock and price belong to the pharmacy
             s['med'] = [{'id': m['id'], 'n': m['n'], 'g': m['g']} for m in s['med']]
     if see('admin', 'mgr', 'lab', 'cons', 'doc'):   # the doctor reads results; entering and releasing stay with the lab
-        items = {}
-        for i in q('SELECT * FROM dx_item WHERE tenant_id=? ORDER BY bc', T):
-            items.setdefault(i['order_id'], []).append({'bc': i['bc'], 'code': i['code'], 'st': i['st'], 'val': json.loads(i['val']),
-                                                        'entered': bool(i['entered']), 'verified': bool(i['verified']), 'by': i['verified_name'], 't': json.loads(i['spec'])})
+        items, files = {}, {}
+        for f in q('SELECT id, bc, label, filename, mime, size, at, by_name, withdrawn_at, withdrawn_reason FROM result_file WHERE tenant_id=? '
+                   'AND order_id IN (SELECT id FROM dx_order WHERE tenant_id=? ORDER BY at DESC, id DESC LIMIT 100) ORDER BY id', T, T):
+            if f['withdrawn_at'] and role != 'admin':
+                continue
+            files.setdefault(f['bc'], []).append(file_meta(f))
+        for i in q('SELECT * FROM dx_item WHERE tenant_id=? AND order_id IN (SELECT id FROM dx_order WHERE tenant_id=? ORDER BY at DESC, id DESC LIMIT 100) ORDER BY bc', T, T):
+            row = {'bc': i['bc'], 'code': i['code'], 'st': i['st'], 'val': json.loads(i['val']), 'entered': bool(i['entered']), 'verified': bool(i['verified']),
+                   'by': i['verified_name'], 't': json.loads(i['spec']), 'files': files.get(i['bc'], [])}
+            if role == 'admin':           # referral money is for the admin only
+                row['comm'] = i['comm'] or 0
+            items.setdefault(i['order_id'], []).append(row)
         s['dx'] = []
         for x in q('SELECT o.*, i.amount, i.received FROM dx_order o LEFT JOIN invoice i ON i.id=o.invoice_id WHERE o.tenant_id=? ORDER BY o.at DESC, o.id DESC LIMIT 100', T):
             s['dx'].append({'id': x['id'], 'inv': x['invoice_id'], 'patient': x['patient'], 'age': x['age'], 'sex': x['sex'], 'mobile': x['mobile'], 'ref': x['ref'],
                             'discount': x['discount'], 'at': x['at'], 'prints': x['prints'], 'paid': x['received'] or 0, 'due': (x['amount'] or 0) - (x['received'] or 0),
                             'delivered': {'to': x['delivered_to'], 'at': x['delivered_at']} if x['delivered_at'] else None,
                             'cancelled': {'at': x['cancelled_at'], 'reason': x['cancel_reason']} if x['cancelled_at'] else None, 'items': items.get(x['id'], []),
-                            'code': verify_code(x), 'token': x['token'] if role != 'doc' else None})
+                            'code': verify_code(x), 'token': x['token'] if role != 'doc' else None, 'referrerId': x['referrer_id']})
+    if see('admin', 'mgr'):            # billing picks the referrer by name; rates and money stay with the admin (/api/referrals)
+        s['referrers'] = [{'id': r['id'], 'name': r['name'], 'kind': r['kind'], 'active': bool(r['active']), **({'rate': r['rate']} if role == 'admin' else {})}
+                          for r in q('SELECT * FROM referrer WHERE tenant_id=? ORDER BY name', T) if r['active'] or role == 'admin']
     if see('admin', 'mgr', 'doc'):
         s['admissions'] = [admission_view(a, money_ok=role != 'doc') for a in q("SELECT * FROM admission WHERE tenant_id=? AND status='in' ORDER BY bed_no", T)]
         s['ot'] = [dict(id=o['id'], adm=o['admission_id'], patient=o['patient'], procedure=o['procedure'], surgeon=o['surgeon'], day=o['day'], time=o['at_time'], status=o['status'], note=o['note'])
@@ -2710,7 +3125,11 @@ def verify_code(x):
 
 def report_data(x):
     """One test invoice as the printed report shows it."""
-    items = [{'bc': i['bc'], 'code': i['code'], 'val': json.loads(i['val']), 't': json.loads(i['spec']), 'by': i['verified_name'], 'verifiedAt': i['verified_at']}
+    files = {}
+    for f in live_files(x['id']):
+        files.setdefault(f['bc'], []).append({'id': f['id'], 'label': f['label'], 'name': f['filename'], 'mime': f['mime'], 'size': f['size']})
+    items = [{'bc': i['bc'], 'code': i['code'], 'val': json.loads(i['val']), 't': json.loads(i['spec']), 'by': i['verified_name'], 'verifiedAt': i['verified_at'],
+              'files': files.get(i['bc'], [])}
              for i in q("SELECT * FROM dx_item WHERE tenant_id=? AND order_id=? AND st!='rejected' AND entered=1 ORDER BY bc", T, x['id'])]
     pub = public_url()
     return {'id': x['id'], 'patient': x['patient'], 'age': x['age'], 'sex': x['sex'], 'ref': x['ref'], 'at': x['at'], 'items': items, 'code': verify_code(x),
@@ -2729,9 +3148,30 @@ def report_state(x):
     return 'due' if inv and inv['amount'] > inv['received'] else 'ready'
 
 
+def report_pdf_bytes(x):
+    """The report PDF; pictures attached as results are printed on pages after it, PDF attachments are listed by name."""
+    images = {f['id']: bytes(f['data']) for f in live_files(x['id']) if f['mime'] != 'application/pdf'}
+    return report_pdf.build(report_data(x), images)
+
+
+def report_zip(x):
+    """The report PDF and every attached file, in one ZIP for the patient to keep."""
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"Report-{x['id']}.pdf", report_pdf_bytes(x))
+        n = {}
+        for f in live_files(x['id']):
+            n[f['bc']] = n.get(f['bc'], 0) + 1
+            label = ''.join(ch if ch.isalnum() or ch in '-_' else '-' for ch in f['label'])[:40].strip('-') or 'file'
+            z.writestr(f"{f['bc']}-{label}-{n[f['bc']]}.{FILE_EXT[f['mime']]}", bytes(f['data']))
+    return Response(buf.getvalue(), mimetype='application/zip',
+                    headers={'Content-Disposition': f"attachment; filename=\"Report-{x['id']}.zip\"", 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 def pdf_response(x, download):
     name = f"Report-{x['id']}.pdf"
-    return Response(report_pdf.build(report_data(x)), mimetype='application/pdf',
+    return Response(report_pdf_bytes(x), mimetype='application/pdf',
                     headers={'Content-Disposition': f"{'attachment' if download else 'inline'}; filename=\"{name}\"", 'Cache-Control': 'no-store'})
 
 
@@ -2747,6 +3187,20 @@ def staff_report_pdf(dx_id):
         return jsonify(error=['Only a fully verified report can be downloaded', 'শুধু পুরো ভেরিফাইড রিপোর্ট ডাউনলোড করা যায়']), 409
     audit(f"Report PDF downloaded: {x['id']}", f"রিপোর্ট PDF ডাউনলোড: {x['id']}", kind='view')
     return pdf_response(x, request.args.get('download') == '1')
+
+
+@app.get('/api/report/<dx_id>/zip')
+def staff_report_zip(dx_id):
+    g.user = current_user(touch=True)
+    if not g.user or g.user['role'] not in ('admin', 'mgr', 'lab', 'cons', 'doc'):
+        return jsonify(error=['Not allowed', 'অনুমতি নেই']), 403 if g.user else 401
+    x = one('SELECT * FROM dx_order WHERE tenant_id=? AND id=?', T, dx_id)
+    if not x:
+        return jsonify(error=['Report not found', 'রিপোর্ট পাওয়া যায়নি']), 404
+    if report_state(x) in ('pending', 'cancelled'):
+        return jsonify(error=['Only a fully verified report can be downloaded', 'শুধু পুরো ভেরিফাইড রিপোর্ট ডাউনলোড করা যায়']), 409
+    audit(f"Report with files downloaded (ZIP): {x['id']}", f"রিপোর্ট ও ফাইল ডাউনলোড (ZIP): {x['id']}", kind='view')
+    return report_zip(x)
 
 
 @app.get('/api/report/<dx_id>/qr')
@@ -2937,7 +3391,7 @@ def health_summary(pid, for_patient):
         items = q("SELECT * FROM dx_item WHERE tenant_id=? AND order_id=? AND st!='rejected' ORDER BY bc", T, x['id'])
         st = report_state(x)
         reports.append({'id': x['id'], 'at': x['at'], 'tests': [json.loads(i['spec'])['name'] for i in items], 'state': st,
-                        'link': f"/r/{x['token']}" if st == 'ready' else ''})
+                        'link': f"/r/{x['token']}" if st == 'ready' else '', 'files': len(live_files(x['id'])) if st == 'ready' else 0})
         for i in items:
             if not i['verified']:
                 continue
@@ -2992,6 +3446,26 @@ def public_report_pdf(token):
         return jsonify(error=['This report is not available for download yet', 'এই রিপোর্ট এখনো ডাউনলোডের জন্য প্রস্তুত নয়']), 404
     public_view(x, f"Report PDF downloaded by link: {x['id']}", f"লিংক দিয়ে রিপোর্ট PDF ডাউনলোড: {x['id']}")
     return pdf_response(x, True)
+
+
+@app.get('/api/public/report/<token>/zip')
+def public_report_zip(token):
+    x = public_order(token)
+    if not x or report_state(x) != 'ready':
+        return jsonify(error=['This report is not available for download yet', 'এই রিপোর্ট এখনো ডাউনলোডের জন্য প্রস্তুত নয়']), 404
+    public_view(x, f"Report with files downloaded by link (ZIP): {x['id']}", f"লিংক দিয়ে রিপোর্ট ও ফাইল ডাউনলোড (ZIP): {x['id']}")
+    return report_zip(x)
+
+
+@app.get('/api/public/report/<token>/file/<int:fid>')
+def public_report_file(token, fid):
+    """One attached result file, only once the whole report is verified and paid (same rule as the PDF)."""
+    x = public_order(token)
+    f = x and report_state(x) == 'ready' and one('SELECT * FROM result_file WHERE tenant_id=? AND id=? AND order_id=? AND withdrawn_at IS NULL', T, fid, x['id'])
+    if not f:
+        return jsonify(error=['This file is not available', 'এই ফাইলটি পাওয়া যাচ্ছে না']), 404
+    public_view(x, f"Result file opened by link: {f['label']} · {x['id']}", f"লিংক দিয়ে রেজাল্ট ফাইল খোলা: {f['label']} · {x['id']}")
+    return file_response(f, request.args.get('download') == '1')
 
 
 @app.after_request
